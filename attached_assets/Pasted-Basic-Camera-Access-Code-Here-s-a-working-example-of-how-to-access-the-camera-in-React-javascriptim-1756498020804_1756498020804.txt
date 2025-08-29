@@ -1,0 +1,88 @@
+Basic Camera Access Code
+Here's a working example of how to access the camera in React:
+javascriptimport { useState, useEffect, useRef } from 'react';
+
+function CameraComponent() {
+  const videoRef = useRef(null);
+  const [error, setError] = useState(null);
+  const [stream, setStream] = useState(null);
+
+  useEffect(() => {
+    const startCamera = async () => {
+      try {
+        const mediaStream = await navigator.mediaDevices.getUserMedia({ 
+          video: true,
+          audio: false 
+        });
+        
+        if (videoRef.current) {
+          videoRef.current.srcObject = mediaStream;
+        }
+        setStream(mediaStream);
+        setError(null);
+      } catch (err) {
+        console.error('Error accessing camera:', err);
+        setError(err.message);
+      }
+    };
+
+    startCamera();
+
+    // Cleanup function to stop the camera when component unmounts
+    return () => {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, []);
+
+  return (
+    <div>
+      {error ? (
+        <div>Error: {error}</div>
+      ) : (
+        <video 
+          ref={videoRef} 
+          autoPlay 
+          playsInline 
+          style={{ width: '100%', maxWidth: '600px' }}
+        />
+      )}
+    </div>
+  );
+}
+Common Issues and Solutions
+Permission Denied
+
+Check if you've previously denied camera permission for the site
+In Chrome: Click the lock icon in the address bar → Site settings → Camera → Allow
+In Firefox: Click the lock icon → Clear permissions and reload
+
+NotFoundError or No Camera Detected
+
+Verify your laptop camera works in other apps
+Check if another application is using the camera
+Try specifying constraints:
+
+javascriptconst mediaStream = await navigator.mediaDevices.getUserMedia({ 
+  video: { 
+    facingMode: 'user' // for front camera
+  } 
+});
+Vite-Specific HTTPS Setup
+If you need HTTPS for testing (e.g., accessing from another device), configure Vite:
+javascript// vite.config.js
+export default {
+  server: {
+    https: true, // This will use a self-signed certificate
+    host: true   // Expose to network
+  }
+}
+Mobile/Responsive Considerations
+Add these video attributes for better mobile support:
+javascript<video 
+  ref={videoRef} 
+  autoPlay 
+  playsInline  // Prevents fullscreen on iOS
+  muted        // Some browsers require this for autoplay
+/>

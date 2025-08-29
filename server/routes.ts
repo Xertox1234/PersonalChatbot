@@ -180,7 +180,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Use OpenAI Vision API directly
-      const OpenAI = require('openai');
+      const { default: OpenAI } = await import('openai');
       const openai = new OpenAI({
         apiKey: process.env.OPENAI_API_KEY,
       });
