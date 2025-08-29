@@ -37,8 +37,10 @@ export function MedicationCameraModal({
       if (videoRef.current) {
         videoRef.current.srcObject = mediaStream;
         videoRef.current.onloadedmetadata = () => {
-          videoRef.current?.play();
+          videoRef.current?.play().catch(console.warn);
         };
+        // Also try to play immediately
+        videoRef.current.play().catch(console.warn);
       }
     } catch (error) {
       toast({
