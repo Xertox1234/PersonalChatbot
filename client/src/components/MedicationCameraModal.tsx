@@ -45,13 +45,41 @@ export function MedicationCameraModal({
   const startCamera = useCallback(async () => {
     try {
       console.log('Starting camera...');
-      const mediaStream = await navigator.mediaDevices.getUserMedia({ 
-        video: { 
-          width: { ideal: 640, max: 1280 },
-          height: { ideal: 480, max: 720 },
-          facingMode: 'environment' // Use back camera on mobile when available
-        } 
-      });
+      console.log('Location protocol:', window.location.protocol);
+      console.log('Is secure context:', window.isSecureContext);
+      
+      // Check if we have camera permissions
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Camera not supported in this browser');
+      }
+
+      // Try different camera configurations
+      let mediaStream;
+      try {
+        // First try with back camera preference (mobile)
+        mediaStream = await navigator.mediaDevices.getUserMedia({ 
+          video: { 
+            width: { ideal: 640, max: 1280 },
+            height: { ideal: 480, max: 720 },
+            facingMode: 'environment'
+          } 
+        });
+      } catch (backCameraError) {
+        console.log('Back camera failed, trying any camera:', backCameraError.message);
+        try {
+          // Fallback to any available camera
+          mediaStream = await navigator.mediaDevices.getUserMedia({ 
+            video: { 
+              width: { ideal: 640 },
+              height: { ideal: 480 }
+            } 
+          });
+        } catch (anyCameraError) {
+          console.log('Any camera failed, trying basic video:', anyCameraError.message);
+          // Last resort: basic video request
+          mediaStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        }
+      }
       
       console.log('Got media stream, tracks:', mediaStream.getVideoTracks().length);
       setStream(mediaStream);
@@ -88,9 +116,21 @@ export function MedicationCameraModal({
       }
     } catch (error) {
       console.error('Camera error:', error);
+      let errorMessage = "Could not access camera. Please check permissions.";
+      
+      if (error.message.includes('Permission denied') || error.name === 'NotAllowedError') {
+        errorMessage = "Camera permission denied. Please allow camera access and try again.";
+      } else if (error.message.includes('not found') || error.name === 'NotFoundError') {
+        errorMessage = "No camera found on this device.";
+      } else if (!window.isSecureContext) {
+        errorMessage = "Camera requires HTTPS. Please use a secure connection.";
+      } else if (error.message.includes('not supported')) {
+        errorMessage = "Camera not supported in this browser.";
+      }
+      
       toast({
         title: "Camera Error",
-        description: "Could not access camera. Please check permissions.",
+        description: errorMessage,
         variant: "destructive",
       });
     }
