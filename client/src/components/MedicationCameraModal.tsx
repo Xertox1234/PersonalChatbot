@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { Camera, Check, RotateCcw } from 'lucide-react';
 import { VoiceInterface } from './VoiceInterface';
+import { VoiceInputField } from './VoiceInputField';
 import Webcam from 'react-webcam';
 
 interface MedicationCameraModalProps {
@@ -35,9 +36,24 @@ export function MedicationCameraModal({
   
   // Form data for editing
   const [medicationName, setMedicationName] = useState('');
+  const [genericName, setGenericName] = useState('');
   const [dosage, setDosage] = useState('');
+  const [quantity, setQuantity] = useState('');
   const [frequency, setFrequency] = useState('');
   const [instructions, setInstructions] = useState('');
+  const [prescribedFor, setPrescribedFor] = useState('');
+  const [doctorName, setDoctorName] = useState('');
+  const [doctorPhone, setDoctorPhone] = useState('');
+  const [pharmacyName, setPharmacyName] = useState('');
+  const [pharmacyPhone, setPharmacyPhone] = useState('');
+  const [pharmacyAddress, setPharmacyAddress] = useState('');
+  const [prescriptionNumber, setPrescriptionNumber] = useState('');
+  const [dateIssued, setDateIssued] = useState('');
+  const [dateFilled, setDateFilled] = useState('');
+  const [expirationDate, setExpirationDate] = useState('');
+  const [refillsRemaining, setRefillsRemaining] = useState('');
+  const [manufacturer, setManufacturer] = useState('');
+  const [warnings, setWarnings] = useState('');
   
   const webcamRef = useRef<Webcam>(null);
 
@@ -83,10 +99,26 @@ export function MedicationCameraModal({
       });
       
       // Pre-fill form with detected data
-      setMedicationName(result.medicationAnalysis.name || '');
-      setDosage(result.medicationAnalysis.dosage || '');
-      setFrequency(result.medicationAnalysis.frequency || '');
-      setInstructions(result.medicationAnalysis.instructions || '');
+      const analysis = result.medicationAnalysis;
+      setMedicationName(analysis.medicationName || analysis.name || '');
+      setGenericName(analysis.genericName || '');
+      setDosage(analysis.dosage || '');
+      setQuantity(analysis.quantity || '');
+      setFrequency(analysis.frequency || '');
+      setInstructions(analysis.instructions || '');
+      setPrescribedFor(analysis.prescribedFor || '');
+      setDoctorName(analysis.doctorName || '');
+      setDoctorPhone(analysis.doctorPhone || '');
+      setPharmacyName(analysis.pharmacyName || '');
+      setPharmacyPhone(analysis.pharmacyPhone || '');
+      setPharmacyAddress(analysis.pharmacyAddress || '');
+      setPrescriptionNumber(analysis.prescriptionNumber || '');
+      setDateIssued(analysis.dateIssued || '');
+      setDateFilled(analysis.dateFilled || '');
+      setExpirationDate(analysis.expirationDate || '');
+      setRefillsRemaining(analysis.refillsRemaining || '');
+      setManufacturer(analysis.manufacturer || '');
+      setWarnings(analysis.warnings || '');
       
       setStep('review');
       
@@ -140,9 +172,24 @@ export function MedicationCameraModal({
     setCaptureResult(null);
     setStep('camera');
     setMedicationName('');
+    setGenericName('');
     setDosage('');
+    setQuantity('');
     setFrequency('');
     setInstructions('');
+    setPrescribedFor('');
+    setDoctorName('');
+    setDoctorPhone('');
+    setPharmacyName('');
+    setPharmacyPhone('');
+    setPharmacyAddress('');
+    setPrescriptionNumber('');
+    setDateIssued('');
+    setDateFilled('');
+    setExpirationDate('');
+    setRefillsRemaining('');
+    setManufacturer('');
+    setWarnings('');
     onClose();
   };
 
@@ -241,63 +288,263 @@ export function MedicationCameraModal({
               {/* OCR Results Display */}
               <div className="bg-muted/50 p-4 rounded-lg">
                 <h4 className="font-medium text-sm mb-2">Detected Information:</h4>
-                <div className="text-sm text-muted-foreground space-y-1">
-                  <div><strong>Name:</strong> {captureResult.medicationAnalysis.name || 'Not detected'}</div>
-                  <div><strong>Dosage:</strong> {captureResult.medicationAnalysis.dosage || 'Not detected'}</div>
-                  <div><strong>Frequency:</strong> {captureResult.medicationAnalysis.frequency || 'Not detected'}</div>
+                <div className="text-sm text-muted-foreground space-y-1 max-h-32 overflow-y-auto">
+                  <div><strong>Medication:</strong> {captureResult.medicationAnalysis.medicationName || captureResult.medicationAnalysis.name || 'Not detected'}</div>
+                  <div><strong>Doctor:</strong> {captureResult.medicationAnalysis.doctorName || 'Not detected'}</div>
+                  <div><strong>Pharmacy:</strong> {captureResult.medicationAnalysis.pharmacyName || 'Not detected'}</div>
+                  <div><strong>RX Number:</strong> {captureResult.medicationAnalysis.prescriptionNumber || 'Not detected'}</div>
                   <div><strong>OCR Text:</strong> {captureResult.ocrResult.ocrText || 'No text detected'}</div>
                 </div>
               </div>
 
-              {/* Editable Form */}
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 gap-4">
-                  <div>
-                    <Label htmlFor="medication-name" className="text-base">Medication Name *</Label>
-                    <Input
-                      id="medication-name"
-                      value={medicationName}
-                      onChange={(e) => setMedicationName(e.target.value)}
-                      placeholder="Enter medication name"
-                      className="text-base py-2"
-                      data-testid="input-medication-name"
-                    />
+              {/* Comprehensive Prescription Form */}
+              <div className="space-y-6">
+                {/* Medication Information */}
+                <div className="space-y-4">
+                  <h4 className="font-medium text-base border-b border-border pb-1">Medication Information</h4>
+                  <div className="grid grid-cols-1 gap-4">
+                    <div>
+                      <Label htmlFor="medication-name" className="text-base">Medication Name *</Label>
+                      <VoiceInputField
+                        id="medication-name"
+                        value={medicationName}
+                        onChange={setMedicationName}
+                        placeholder="Enter medication name"
+                        className="text-base py-2"
+                        data-testid="input-medication-name"
+                      />
+                    </div>
+                    
+                    <div>
+                      <Label htmlFor="generic-name" className="text-base">Generic Name</Label>
+                      <VoiceInputField
+                        id="generic-name"
+                        value={genericName}
+                        onChange={setGenericName}
+                        placeholder="Generic drug name"
+                        className="text-base py-2"
+                        data-testid="input-generic-name"
+                      />
+                    </div>
+                    
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <Label htmlFor="dosage" className="text-base">Dosage</Label>
+                        <VoiceInputField
+                          id="dosage"
+                          value={dosage}
+                          onChange={setDosage}
+                          placeholder="e.g., 10mg"
+                          className="text-base py-2"
+                          data-testid="input-dosage"
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="quantity" className="text-base">Quantity</Label>
+                        <VoiceInputField
+                          id="quantity"
+                          value={quantity}
+                          onChange={setQuantity}
+                          placeholder="e.g., 30 pills"
+                          className="text-base py-2"
+                          data-testid="input-quantity"
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="frequency" className="text-base">Frequency</Label>
+                        <VoiceInputField
+                          id="frequency"
+                          value={frequency}
+                          onChange={setFrequency}
+                          placeholder="e.g., Twice daily"
+                          className="text-base py-2"
+                          data-testid="input-frequency"
+                        />
+                      </div>
+                    </div>
+                    
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label htmlFor="prescribed-for" className="text-base">Prescribed For</Label>
+                        <VoiceInputField
+                          id="prescribed-for"
+                          value={prescribedFor}
+                          onChange={setPrescribedFor}
+                          placeholder="What condition this treats"
+                          className="text-base py-2"
+                          data-testid="input-prescribed-for"
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="manufacturer" className="text-base">Manufacturer</Label>
+                        <VoiceInputField
+                          id="manufacturer"
+                          value={manufacturer}
+                          onChange={setManufacturer}
+                          placeholder="Drug manufacturer"
+                          className="text-base py-2"
+                          data-testid="input-manufacturer"
+                        />
+                      </div>
+                    </div>
+                    
+                    <div>
+                      <Label htmlFor="instructions" className="text-base">Instructions</Label>
+                      <VoiceInputField
+                        id="instructions"
+                        type="textarea"
+                        value={instructions}
+                        onChange={setInstructions}
+                        placeholder="Usage instructions and warnings"
+                        className="text-base min-h-[80px]"
+                        data-testid="textarea-instructions"
+                      />
+                    </div>
                   </div>
-                  
+                </div>
+
+                {/* Doctor Information */}
+                <div className="space-y-4">
+                  <h4 className="font-medium text-base border-b border-border pb-1">Doctor Information</h4>
+                  <div className="grid grid-cols-1 gap-4">
+                    <div>
+                      <Label htmlFor="doctor-name" className="text-base">Doctor Name</Label>
+                      <VoiceInputField
+                        id="doctor-name"
+                        value={doctorName}
+                        onChange={setDoctorName}
+                        placeholder="Prescribing doctor's full name"
+                        className="text-base py-2"
+                        data-testid="input-doctor-name"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="doctor-phone" className="text-base">Doctor Phone</Label>
+                      <VoiceInputField
+                        id="doctor-phone"
+                        value={doctorPhone}
+                        onChange={setDoctorPhone}
+                        placeholder="Doctor's phone number"
+                        className="text-base py-2"
+                        data-testid="input-doctor-phone"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Pharmacy Information */}
+                <div className="space-y-4">
+                  <h4 className="font-medium text-base border-b border-border pb-1">Pharmacy Information</h4>
+                  <div className="grid grid-cols-1 gap-4">
+                    <div>
+                      <Label htmlFor="pharmacy-name" className="text-base">Pharmacy Name</Label>
+                      <VoiceInputField
+                        id="pharmacy-name"
+                        value={pharmacyName}
+                        onChange={setPharmacyName}
+                        placeholder="Pharmacy name"
+                        className="text-base py-2"
+                        data-testid="input-pharmacy-name"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label htmlFor="pharmacy-phone" className="text-base">Pharmacy Phone</Label>
+                        <VoiceInputField
+                          id="pharmacy-phone"
+                          value={pharmacyPhone}
+                          onChange={setPharmacyPhone}
+                          placeholder="Pharmacy phone number"
+                          className="text-base py-2"
+                          data-testid="input-pharmacy-phone"
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="rx-number" className="text-base">RX Number</Label>
+                        <VoiceInputField
+                          id="rx-number"
+                          value={prescriptionNumber}
+                          onChange={setPrescriptionNumber}
+                          placeholder="Prescription number"
+                          className="text-base py-2"
+                          data-testid="input-rx-number"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <Label htmlFor="pharmacy-address" className="text-base">Pharmacy Address</Label>
+                      <VoiceInputField
+                        id="pharmacy-address"
+                        value={pharmacyAddress}
+                        onChange={setPharmacyAddress}
+                        placeholder="Pharmacy address"
+                        className="text-base py-2"
+                        data-testid="input-pharmacy-address"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Prescription Details */}
+                <div className="space-y-4">
+                  <h4 className="font-medium text-base border-b border-border pb-1">Prescription Details</h4>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <Label htmlFor="dosage" className="text-base">Dosage</Label>
-                      <Input
-                        id="dosage"
-                        value={dosage}
-                        onChange={(e) => setDosage(e.target.value)}
-                        placeholder="e.g., 10mg"
+                      <Label htmlFor="date-issued" className="text-base">Date Issued</Label>
+                      <VoiceInputField
+                        id="date-issued"
+                        value={dateIssued}
+                        onChange={setDateIssued}
+                        placeholder="Date prescribed"
                         className="text-base py-2"
-                        data-testid="input-dosage"
+                        data-testid="input-date-issued"
                       />
                     </div>
                     <div>
-                      <Label htmlFor="frequency" className="text-base">Frequency</Label>
-                      <Input
-                        id="frequency"
-                        value={frequency}
-                        onChange={(e) => setFrequency(e.target.value)}
-                        placeholder="e.g., Once daily"
+                      <Label htmlFor="date-filled" className="text-base">Date Filled</Label>
+                      <VoiceInputField
+                        id="date-filled"
+                        value={dateFilled}
+                        onChange={setDateFilled}
+                        placeholder="Date filled"
                         className="text-base py-2"
-                        data-testid="input-frequency"
+                        data-testid="input-date-filled"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="expiration-date" className="text-base">Expiration Date</Label>
+                      <VoiceInputField
+                        id="expiration-date"
+                        value={expirationDate}
+                        onChange={setExpirationDate}
+                        placeholder="Medication expiration"
+                        className="text-base py-2"
+                        data-testid="input-expiration-date"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="refills-remaining" className="text-base">Refills Remaining</Label>
+                      <VoiceInputField
+                        id="refills-remaining"
+                        value={refillsRemaining}
+                        onChange={setRefillsRemaining}
+                        placeholder="Number of refills left"
+                        className="text-base py-2"
+                        data-testid="input-refills-remaining"
                       />
                     </div>
                   </div>
                   
                   <div>
-                    <Label htmlFor="instructions" className="text-base">Instructions</Label>
-                    <Textarea
-                      id="instructions"
-                      value={instructions}
-                      onChange={(e) => setInstructions(e.target.value)}
-                      placeholder="Additional instructions or notes"
-                      className="text-base min-h-[80px]"
-                      data-testid="textarea-instructions"
+                    <Label htmlFor="warnings" className="text-base">Warnings & Special Instructions</Label>
+                    <VoiceInputField
+                      id="warnings"
+                      type="textarea"
+                      value={warnings}
+                      onChange={setWarnings}
+                      placeholder="Any warning labels or special instructions"
+                      className="text-base min-h-[60px]"
+                      data-testid="textarea-warnings"
                     />
                   </div>
                 </div>

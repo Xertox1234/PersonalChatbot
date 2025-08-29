@@ -190,16 +190,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
         messages: [
           {
             role: "system",
-            content: `You are a medical assistant that analyzes medication photos. Extract medication information and return it as valid JSON in this exact format:
+            content: `You are a medical assistant that analyzes prescription bottle photos. Extract ALL prescription information and return it as valid JSON in this exact format:
             {
-              "name": "medication name",
-              "dosage": "dosage amount with units",
-              "frequency": "how often to take",
-              "instructions": "additional instructions or warnings",
+              "medicationName": "medication name",
+              "genericName": "generic drug name if different",
+              "dosage": "dosage amount with units (e.g., 10mg, 5ml)",
+              "quantity": "number of pills/amount dispensed",
+              "frequency": "how often to take (e.g., twice daily, every 6 hours)",
+              "instructions": "detailed usage instructions",
+              "prescribedFor": "what condition this treats",
+              "doctorName": "prescribing doctor's full name",
+              "doctorPhone": "doctor's phone number",
+              "pharmacyName": "pharmacy name",
+              "pharmacyPhone": "pharmacy phone number",
+              "pharmacyAddress": "pharmacy address",
+              "prescriptionNumber": "RX number or prescription ID",
+              "dateIssued": "date prescription was issued",
+              "dateFilled": "date prescription was filled",
+              "expirationDate": "medication expiration date",
+              "refillsRemaining": "number of refills left",
+              "manufacturer": "drug manufacturer",
+              "ndc": "NDC number if visible",
+              "lotNumber": "lot number if visible",
+              "warnings": "any warning labels or special instructions",
               "confidence": 0.8,
               "ocrText": "all text visible in the image"
             }
-            Only return the JSON object, no other text.`
+            Extract as much information as possible from the prescription bottle label. If information is not visible or unclear, use empty string for that field. Only return the JSON object, no other text.`
           },
           {
             role: "user",
