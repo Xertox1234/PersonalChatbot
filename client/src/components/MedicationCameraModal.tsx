@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { Camera, Check, RotateCcw } from 'lucide-react';
 import { VoiceInterface } from './VoiceInterface';
+import Webcam from 'react-webcam';
 
 interface MedicationCameraModalProps {
   isOpen: boolean;
@@ -28,11 +29,9 @@ export function MedicationCameraModal({
   patientId 
 }: MedicationCameraModalProps) {
   const { toast } = useToast();
-  const [stream, setStream] = useState<MediaStream | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [captureResult, setCaptureResult] = useState<CaptureResult | null>(null);
   const [step, setStep] = useState<'camera' | 'review'>('camera');
-  const [error, setError] = useState<string | null>(null);
   
   // Form data for editing
   const [medicationName, setMedicationName] = useState('');
@@ -40,44 +39,10 @@ export function MedicationCameraModal({
   const [frequency, setFrequency] = useState('');
   const [instructions, setInstructions] = useState('');
   
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    const startCamera = async () => {
-      if (!isOpen || step !== 'camera') return;
-      
-      try {
-        const mediaStream = await navigator.mediaDevices.getUserMedia({ 
-          video: true,
-          audio: false 
-        });
-        
-        if (videoRef.current) {
-          videoRef.current.srcObject = mediaStream;
-        }
-        setStream(mediaStream);
-        setError(null);
-      } catch (err: any) {
-        console.error('Error accessing camera:', err);
-        setError(err.message);
-      }
-    };
-
-    if (isOpen && step === 'camera') {
-      startCamera();
-    }
-
-    // Cleanup function to stop the camera when component unmounts or modal closes
-    return () => {
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-      }
-    };
-  }, [isOpen, step]);
+  const webcamRef = useRef<Webcam>(null);
 
   const capturePhoto = useCallback(async () => {
-    if (!videoRef.current || !canvasRef.current || !stream) {
+    if (!webcamRef.current) {
       toast({
         title: "Error",
         description: "Camera not ready",
@@ -88,18 +53,12 @@ export function MedicationCameraModal({
 
     setIsProcessing(true);
     try {
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-      const ctx = canvas.getContext('2d');
+      const imageUrl = webcamRef.current.getScreenshot();
       
-      // Set canvas size to video size
-      canvas.width = video.videoWidth || 640;
-      canvas.height = video.videoHeight || 480;
+      if (!imageUrl) {
+        throw new Error('Failed to capture image');
+      }
       
-      // Draw current video frame
-      ctx?.drawImage(video, 0, 0, canvas.width, canvas.height);
-      
-      const imageUrl = canvas.toDataURL('image/jpeg', 0.8);
       const imageBase64 = imageUrl.split(',')[1];
       
       // Send to OCR
@@ -131,12 +90,6 @@ export function MedicationCameraModal({
       
       setStep('review');
       
-      // Stop camera after capture
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-        setStream(null);
-      }
-      
       toast({
         title: "Photo Captured!",
         description: "Review the detected information below",
@@ -152,12 +105,11 @@ export function MedicationCameraModal({
     } finally {
       setIsProcessing(false);
     }
-  }, [toast, stream]);
+  }, [toast]);
 
   const retakePhoto = () => {
     setCaptureResult(null);
     setStep('camera');
-    setError(null);
   };
 
   const saveMedication = () => {
@@ -184,12 +136,6 @@ export function MedicationCameraModal({
   };
 
   const handleClose = () => {
-    // Stop camera
-    if (stream) {
-      stream.getTracks().forEach(track => track.stop());
-      setStream(null);
-    }
-    
     // Reset state
     setCaptureResult(null);
     setStep('camera');
@@ -197,7 +143,6 @@ export function MedicationCameraModal({
     setDosage('');
     setFrequency('');
     setInstructions('');
-    setError(null);
     onClose();
   };
 
@@ -206,6 +151,12 @@ export function MedicationCameraModal({
       title: "Voice Command",
       description: `Processing: "${command}"`,
     });
+  };
+
+  const videoConstraints = {
+    width: 640,
+    height: 480,
+    facingMode: { ideal: "environment" } // Prefer back camera on mobile
   };
 
   return (
@@ -232,32 +183,22 @@ export function MedicationCameraModal({
             <>
               {/* Camera Preview */}
               <div className="relative bg-black rounded-lg h-64 overflow-hidden border-2 border-border">
-                {error ? (
-                  <div className="h-full flex items-center justify-center">
-                    <div className="text-center text-white">
-                      <Camera className="h-12 w-12 mx-auto mb-2" />
-                      <p className="text-base">Camera Error: {error}</p>
-                    </div>
-                  </div>
-                ) : stream ? (
-                  <video 
-                    ref={videoRef} 
-                    autoPlay 
-                    playsInline 
-                    muted
-                    className="w-full h-full object-cover"
-                    data-testid="video-camera-preview"
-                  />
-                ) : (
-                  <div className="h-full flex items-center justify-center">
-                    <div className="text-center text-white">
-                      <Camera className="h-12 w-12 mx-auto mb-2" />
-                      <p className="text-base">Starting camera...</p>
-                    </div>
-                  </div>
-                )}
-                
-                <canvas ref={canvasRef} className="hidden" />
+                <Webcam
+                  ref={webcamRef}
+                  audio={false}
+                  screenshotFormat="image/jpeg"
+                  videoConstraints={videoConstraints}
+                  className="w-full h-full object-cover"
+                  onUserMediaError={(error) => {
+                    console.error('Webcam error:', error);
+                    toast({
+                      title: "Camera Error",
+                      description: `Camera access failed: ${error.message || 'Permission denied or camera unavailable'}`,
+                      variant: "destructive",
+                    });
+                  }}
+                  data-testid="webcam-camera-preview"
+                />
               </div>
               
               {/* Camera Action Buttons */}
@@ -272,7 +213,7 @@ export function MedicationCameraModal({
                 </Button>
                 <Button
                   onClick={capturePhoto}
-                  disabled={!stream || isProcessing || !!error}
+                  disabled={isProcessing}
                   className="flex-1 touch-target bg-primary hover:bg-primary/90 text-primary-foreground py-3 text-base font-medium"
                   data-testid="button-capture-photo"
                 >
