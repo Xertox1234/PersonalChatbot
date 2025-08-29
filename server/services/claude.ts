@@ -181,6 +181,10 @@ Provide a helpful, safe response that emphasizes consulting healthcare providers
     conversationHistory: AiChatMessage[],
     patientContext?: any
   ): Promise<string> {
+    // Check if this is an appointment scheduling request
+    const isSchedulingRequest = userMessage.toLowerCase().includes('schedule') && 
+      (userMessage.toLowerCase().includes('appointment') || userMessage.toLowerCase().includes('doctor'));
+
     const contextPrompt = patientContext ? `
 Patient context:
 - Name: ${patientContext.name}
@@ -194,7 +198,24 @@ Patient context:
       .map((msg: AiChatMessage) => `${msg.role}: ${msg.content}`)
       .join('\n');
 
-    const prompt = `
+    let prompt;
+    if (isSchedulingRequest) {
+      prompt = `
+You are helping with appointment scheduling. The user wants to schedule a doctor's appointment.
+
+${contextPrompt}
+
+Current message: ${userMessage}
+
+Provide a very brief, friendly response (1-2 sentences max) acknowledging their request to schedule an appointment. Keep it short since a scheduling interface will be provided separately. Do NOT provide lengthy advice or information.
+
+Examples:
+- "I'd be happy to help you schedule an appointment with your doctor."
+- "Let me help you set up that appointment."
+- "I can assist with scheduling your doctor visit."
+`;
+    } else {
+      prompt = `
 You are a compassionate AI assistant for senior medication management. Help users with medication questions, reminders, and general health guidance.
 
 SAFETY GUIDELINES:
@@ -212,11 +233,12 @@ Current message: ${userMessage}
 
 Provide a helpful, compassionate response that prioritizes safety and encourages professional medical consultation when appropriate.
 `;
+    }
 
     try {
       const response = await anthropic.messages.create({
         model: DEFAULT_MODEL_STR,
-        max_tokens: 1024,
+        max_tokens: isSchedulingRequest ? 150 : 1024, // Much shorter for scheduling requests
         messages: [{ role: 'user', content: prompt }],
       });
 
