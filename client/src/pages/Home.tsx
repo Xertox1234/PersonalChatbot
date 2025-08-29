@@ -436,12 +436,7 @@ export default function Home() {
                         <Calendar className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
                         <p className="text-lg text-muted-foreground mb-4">No upcoming appointments</p>
                         <Button
-                          onClick={() => {
-                            toast({
-                              title: "Schedule Appointment",
-                              description: "Appointment scheduling feature coming soon.",
-                            });
-                          }}
+                          onClick={() => setShowScheduleModal(true)}
                           className="touch-target"
                           data-testid="button-schedule-first-appointment"
                         >
@@ -642,12 +637,7 @@ export default function Home() {
                       <h3 className="text-lg font-semibold text-foreground mb-2">Schedule Doctor Visit</h3>
                       <p className="text-base text-muted-foreground mb-4">Book with your healthcare provider</p>
                       <Button
-                        onClick={() => {
-                          toast({
-                            title: "Schedule Appointment",
-                            description: "Appointment scheduling feature coming soon.",
-                          });
-                        }}
+                        onClick={() => setShowScheduleModal(true)}
                         className="w-full touch-target bg-primary hover:bg-primary/90 text-primary-foreground py-3 text-base font-medium"
                         data-testid="button-schedule-personal-appointment"
                       >
