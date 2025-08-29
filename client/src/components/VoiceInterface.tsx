@@ -14,6 +14,7 @@ export function VoiceInterface({ onCommand, className }: VoiceInterfaceProps) {
   const { voiceState, startListening, stopListening, processCommand } = useVoice();
   const { toast } = useToast();
   const [isProcessing, setIsProcessing] = useState(false);
+  const [lastProcessedTranscript, setLastProcessedTranscript] = useState('');
 
   const handleVoiceToggle = async () => {
     if (voiceState.isListening) {
@@ -25,7 +26,11 @@ export function VoiceInterface({ onCommand, className }: VoiceInterfaceProps) {
 
   const handleTranscriptReceived = async (transcript: string) => {
     if (!transcript.trim()) return;
-
+    
+    // Prevent reprocessing the same transcript
+    if (transcript === lastProcessedTranscript) return;
+    
+    setLastProcessedTranscript(transcript);
     setIsProcessing(true);
     try {
       const result = await processCommand(transcript);
@@ -61,8 +66,8 @@ export function VoiceInterface({ onCommand, className }: VoiceInterfaceProps) {
     }
   };
 
-  // Process transcript when it's received
-  if (voiceState.transcript && !isProcessing) {
+  // Process transcript when it's received (only if not already processed)
+  if (voiceState.transcript && !isProcessing && voiceState.transcript !== lastProcessedTranscript) {
     handleTranscriptReceived(voiceState.transcript);
   }
 
