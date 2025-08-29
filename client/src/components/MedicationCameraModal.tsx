@@ -61,18 +61,50 @@ export function MedicationCameraModal({
       if (videoRef.current) {
         videoRef.current.srcObject = mediaStream;
         
-        // Add event listener to know when video is ready
+        // Add multiple event listeners to catch when video is ready
         const handleVideoReady = () => {
-          console.log('Camera stream ready with dimensions:', videoRef.current?.videoWidth, 'x', videoRef.current?.videoHeight);
-          setIsVideoReady(true);
+          if (videoRef.current && videoRef.current.videoWidth > 0 && videoRef.current.videoHeight > 0) {
+            console.log('Camera stream ready with dimensions:', videoRef.current.videoWidth, 'x', videoRef.current.videoHeight);
+            setIsVideoReady(true);
+          }
         };
         
         videoRef.current.addEventListener('loadedmetadata', handleVideoReady);
         videoRef.current.addEventListener('canplay', handleVideoReady);
+        videoRef.current.addEventListener('loadeddata', handleVideoReady);
+        
+        // Also check periodically in case events don't fire
+        const checkInterval = setInterval(() => {
+          if (videoRef.current) {
+            const width = videoRef.current.videoWidth;
+            const height = videoRef.current.videoHeight;
+            console.log('Video dimensions check:', width, 'x', height, 'readyState:', videoRef.current.readyState);
+            
+            if (width > 0 && height > 0) {
+              console.log('Camera ready via interval check:', width, 'x', height);
+              setIsVideoReady(true);
+              clearInterval(checkInterval);
+            }
+          }
+        }, 200); // Check more frequently
+        
+        // Clear interval after 15 seconds
+        setTimeout(() => {
+          clearInterval(checkInterval);
+          // If still not ready after 15 seconds, show error
+          if (!isVideoReady) {
+            console.warn('Camera failed to initialize after 15 seconds');
+          }
+        }, 15000);
         
         // Ensure video starts playing
         videoRef.current.play().catch(playError => {
           console.warn('Video play failed:', playError);
+        });
+        
+        // Add error handler
+        videoRef.current.addEventListener('error', (e) => {
+          console.error('Video error:', e);
         });
       }
       console.log('Camera stream set successfully');
