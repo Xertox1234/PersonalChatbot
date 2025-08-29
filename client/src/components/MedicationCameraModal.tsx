@@ -33,7 +33,7 @@ export function MedicationCameraModal({
       }
 
       // Try with environment camera first (back camera on mobile)
-      let constraints = {
+      let constraints: MediaStreamConstraints = {
         video: { 
           facingMode: { ideal: 'environment' },
           width: { ideal: 1920 },
@@ -59,17 +59,24 @@ export function MedicationCameraModal({
       setStream(mediaStream);
       if (videoRef.current) {
         videoRef.current.srcObject = mediaStream;
+        // Add event listener to know when video is ready
+        videoRef.current.addEventListener('loadedmetadata', () => {
+          console.log('Camera stream ready');
+        });
       }
+      console.log('Camera stream set successfully');
     } catch (error) {
       console.error('Error accessing camera:', error);
       let errorMessage = "Unable to access camera. Please check permissions.";
       
-      if (error.name === 'NotAllowedError') {
-        errorMessage = "Camera access denied. Please allow camera permission and try again.";
-      } else if (error.name === 'NotFoundError') {
-        errorMessage = "No camera found on this device.";
-      } else if (error.name === 'NotSupportedError') {
-        errorMessage = "Camera not supported on this device.";
+      if (error instanceof DOMException) {
+        if (error.name === 'NotAllowedError') {
+          errorMessage = "Camera access denied. Please allow camera permission and try again.";
+        } else if (error.name === 'NotFoundError') {
+          errorMessage = "No camera found on this device.";
+        } else if (error.name === 'NotSupportedError') {
+          errorMessage = "Camera not supported on this device.";
+        }
       }
       
       toast({
@@ -170,6 +177,13 @@ export function MedicationCameraModal({
     if (!isOpen && stream) {
       stopCamera();
     }
+    
+    // Cleanup function to stop camera when component unmounts
+    return () => {
+      if (stream) {
+        stopCamera();
+      }
+    };
   }, [isOpen, stream, startCamera, stopCamera]);
 
   return (
