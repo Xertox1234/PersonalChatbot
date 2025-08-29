@@ -218,6 +218,12 @@ Examples:
       prompt = `
 You are a compassionate AI assistant for senior medication management. Help users with medication questions, reminders, and general health guidance.
 
+RESPONSE FORMAT:
+- Write clear, structured responses that can be broken into bullet points
+- Use simple sentences that are easy to understand for seniors
+- Each sentence should contain one main idea
+- Avoid long paragraphs - break information into digestible pieces
+
 SAFETY GUIDELINES:
 - Always recommend consulting healthcare providers for medical decisions
 - Never provide specific medical diagnoses or treatment recommendations
@@ -231,7 +237,7 @@ ${historyText}
 
 Current message: ${userMessage}
 
-Provide a helpful, compassionate response that prioritizes safety and encourages professional medical consultation when appropriate.
+Provide a helpful, compassionate response that prioritizes safety and encourages professional medical consultation when appropriate. Structure your response so each sentence contains one clear point.
 `;
     }
 

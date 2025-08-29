@@ -6,7 +6,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
 import { VoiceInterface } from './VoiceInterface';
 import { ChatAppointmentAction } from './ChatAppointmentAction';
-import { Bot, User, Send } from 'lucide-react';
+import { Bot, User, Send, Layout, List } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface Message {
@@ -16,6 +16,8 @@ interface Message {
   timestamp: Date;
   hasSchedulingAction?: boolean;
 }
+
+type FormatMode = 'standard' | 'compact';
 
 interface AIAssistantProps {
   patientId?: string;
@@ -36,6 +38,7 @@ export function AIAssistant({ patientId, className, onScheduleAppointment }: AIA
   const [inputValue, setInputValue] = useState('');
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [formatMode, setFormatMode] = useState<FormatMode>('standard');
   const scrollAreaRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -123,14 +126,63 @@ export function AIAssistant({ patientId, className, onScheduleAppointment }: AIA
     sendMessage(inputValue);
   };
 
+  const formatMessage = (content: string, mode: FormatMode) => {
+    if (mode === 'compact') {
+      // Enhanced compact formatting for senior readability
+      const sentences = content.split(/[.!?]+/).filter(s => s.trim().length > 0);
+      if (sentences.length > 1) {
+        return (
+          <div className="space-y-3">
+            {sentences.map((sentence, index) => {
+              const trimmed = sentence.trim();
+              if (trimmed.length === 0) return null;
+              return (
+                <div key={index} className="flex items-start space-x-3">
+                  <div className="w-2 h-2 bg-primary rounded-full mt-2.5 flex-shrink-0" />
+                  <span className="text-base leading-7 text-foreground">{trimmed}</span>
+                </div>
+              );
+            })}
+          </div>
+        );
+      }
+    }
+    // Standard formatting with improved readability
+    return <p className="text-base leading-7 text-foreground">{content}</p>;
+  };
+
   return (
     <div className={cn("bg-card rounded-lg border border-border shadow-sm", className)}>
       <div className="p-6">
-        <div className="flex items-center space-x-3 mb-4">
-          <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
-            <Bot className="h-6 w-6 text-primary" />
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
+              <Bot className="h-6 w-6 text-primary" />
+            </div>
+            <h3 className="text-xl font-semibold text-foreground">AI Health Assistant</h3>
           </div>
-          <h3 className="text-xl font-semibold text-foreground">AI Health Assistant</h3>
+          <div className="flex items-center space-x-2">
+            <Button
+              variant={formatMode === 'standard' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setFormatMode('standard')}
+              className="touch-target"
+              data-testid="button-format-standard"
+            >
+              <Layout className="h-4 w-4 mr-2" />
+              Standard
+            </Button>
+            <Button
+              variant={formatMode === 'compact' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setFormatMode('compact')}
+              className="touch-target"
+              data-testid="button-format-compact"
+            >
+              <List className="h-4 w-4 mr-2" />
+              Compact
+            </Button>
+          </div>
         </div>
         
         {/* Chat Messages */}
@@ -157,9 +209,9 @@ export function AIAssistant({ patientId, className, onScheduleAppointment }: AIA
                   "rounded-lg p-3 max-w-[80%]",
                   message.role === 'assistant' ? 'bg-muted' : 'bg-primary text-primary-foreground'
                 )}>
-                  <p className="text-base" data-testid={`text-message-content-${message.id}`}>
-                    {message.content}
-                  </p>
+                  <div data-testid={`text-message-content-${message.id}`}>
+                    {formatMessage(message.content, formatMode)}
+                  </div>
                   {message.role === 'assistant' && message.hasSchedulingAction && onScheduleAppointment && (
                     <ChatAppointmentAction
                       onScheduleClick={onScheduleAppointment}
