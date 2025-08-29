@@ -322,16 +322,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
         lastName,
       });
 
-      // Create subscription with 14-day trial
+      // Create or update subscription with 14-day trial
       const trialEnd = new Date();
       trialEnd.setDate(trialEnd.getDate() + 14);
 
-      const subscription = await storage.createSubscription({
-        userId,
-        type: subscriptionType,
-        status: 'trial',
-        trialEnd,
-      });
+      // Check if user already has a subscription
+      let subscription = await storage.getUserSubscription(userId);
+      
+      if (subscription) {
+        // Update existing subscription
+        subscription = await storage.updateSubscription(subscription.id, {
+          type: subscriptionType,
+          status: 'trial',
+          trialEnd,
+        });
+      } else {
+        // Create new subscription
+        subscription = await storage.createSubscription({
+          userId,
+          type: subscriptionType,
+          status: 'trial',
+          trialEnd,
+        });
+      }
 
       // If professional mode, create initial households
       if (subscriptionType === 'professional' && householdCount > 0) {
