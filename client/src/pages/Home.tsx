@@ -427,7 +427,11 @@ export default function Home() {
                 </div>
 
                 {/* AI Assistant */}
-                <AIAssistant patientId={selectedPatientId} className="mb-6" />
+                <AIAssistant 
+                  patientId={selectedPatientId} 
+                  className="mb-6" 
+                  onScheduleAppointment={() => setShowScheduleModal(true)}
+                />
 
                 {/* Upcoming Appointments */}
                 <Card className="mb-6">
@@ -667,7 +671,11 @@ export default function Home() {
                 </div>
 
                 {/* AI Assistant for Personal Mode */}
-                <AIAssistant patientId={(user as any)?.id} className="mb-6" />
+                <AIAssistant 
+                  patientId={(user as any)?.id} 
+                  className="mb-6" 
+                  onScheduleAppointment={() => setShowScheduleModal(true)}
+                />
 
                 <div className="text-center py-8">
                   <p className="text-lg text-muted-foreground">Start by adding your first medication using the camera above</p>

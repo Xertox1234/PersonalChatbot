@@ -5,6 +5,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
 import { VoiceInterface } from './VoiceInterface';
+import { ChatAppointmentAction } from './ChatAppointmentAction';
 import { Bot, User, Send } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -13,14 +14,16 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
+  hasSchedulingAction?: boolean;
 }
 
 interface AIAssistantProps {
   patientId?: string;
   className?: string;
+  onScheduleAppointment?: () => void;
 }
 
-export function AIAssistant({ patientId, className }: AIAssistantProps) {
+export function AIAssistant({ patientId, className, onScheduleAppointment }: AIAssistantProps) {
   const { toast } = useToast();
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -84,11 +87,18 @@ export function AIAssistant({ patientId, className }: AIAssistantProps) {
         setSessionId(result.sessionId);
       }
 
+      // Detect if the AI response suggests scheduling an appointment
+      const hasSchedulingAction = result.response && (
+        result.response.toLowerCase().includes('schedule') && 
+        (result.response.toLowerCase().includes('appointment') || result.response.toLowerCase().includes('doctor'))
+      );
+
       const assistantMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
         content: result.response,
         timestamp: new Date(),
+        hasSchedulingAction,
       };
 
       setMessages(prev => [...prev, assistantMessage]);
@@ -150,6 +160,12 @@ export function AIAssistant({ patientId, className }: AIAssistantProps) {
                   <p className="text-base" data-testid={`text-message-content-${message.id}`}>
                     {message.content}
                   </p>
+                  {message.role === 'assistant' && message.hasSchedulingAction && onScheduleAppointment && (
+                    <ChatAppointmentAction
+                      onScheduleClick={onScheduleAppointment}
+                      className="mt-3"
+                    />
+                  )}
                 </div>
               </div>
             ))}
