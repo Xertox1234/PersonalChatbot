@@ -61,7 +61,11 @@ export function MedicationCameraModal({
         videoRef.current.srcObject = mediaStream;
         // Add event listener to know when video is ready
         videoRef.current.addEventListener('loadedmetadata', () => {
-          console.log('Camera stream ready');
+          console.log('Camera stream ready with dimensions:', videoRef.current?.videoWidth, 'x', videoRef.current?.videoHeight);
+        });
+        // Ensure video starts playing
+        videoRef.current.play().catch(playError => {
+          console.warn('Video play failed:', playError);
         });
       }
       console.log('Camera stream set successfully');
@@ -95,7 +99,14 @@ export function MedicationCameraModal({
   }, [stream]);
 
   const capturePhoto = useCallback(async () => {
-    if (!videoRef.current || !canvasRef.current) return;
+    if (!videoRef.current || !canvasRef.current) {
+      toast({
+        title: "Capture Error",
+        description: "Camera not ready. Please wait for the camera to load.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     setIsProcessing(true);
     try {
@@ -103,12 +114,21 @@ export function MedicationCameraModal({
       const canvas = canvasRef.current;
       const ctx = canvas.getContext('2d');
       
+      // Check if video is actually playing and has dimensions
+      if (video.videoWidth === 0 || video.videoHeight === 0) {
+        throw new Error('Video stream not ready - no dimensions available');
+      }
+      
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       
       ctx?.drawImage(video, 0, 0);
       
-      const imageBase64 = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+      const fullImageData = canvas.toDataURL('image/jpeg', 0.8);
+      const imageBase64 = fullImageData.split(',')[1];
+      
+      console.log('Capturing photo - video dimensions:', video.videoWidth, 'x', video.videoHeight);
+      console.log('Image data length:', imageBase64.length);
       
       // Send to OCR and AI analysis
       const response = await fetch('/api/ocr/analyze-medication', {
@@ -137,7 +157,7 @@ export function MedicationCameraModal({
       onMedicationDetected({
         ...result.medicationAnalysis,
         patientId,
-        imageUrl: canvas.toDataURL('image/jpeg', 0.8),
+        imageUrl: fullImageData,
       });
       
       toast({
@@ -148,9 +168,15 @@ export function MedicationCameraModal({
       onClose();
     } catch (error) {
       console.error('Error capturing medication photo:', error);
+      let errorMessage = "Failed to analyze medication photo. Please try again.";
+      
+      if (error instanceof Error && error.message && error.message.includes('Video stream not ready')) {
+        errorMessage = "Camera is still loading. Please wait a moment and try again.";
+      }
+      
       toast({
         title: "Photo Capture Error",
-        description: "Failed to analyze medication photo. Please try again.",
+        description: errorMessage,
         variant: "destructive",
       });
     } finally {
