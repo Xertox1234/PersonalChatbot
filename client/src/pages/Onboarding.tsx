@@ -47,7 +47,8 @@ export default function Onboarding() {
       queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
       // Small delay to let user see the success message before redirecting
       setTimeout(() => {
-        setLocation('/');
+        console.log('Attempting to redirect to home page...');
+        window.location.href = '/';
       }, 1500);
     },
     onError: (error) => {
