@@ -12,6 +12,7 @@ import {
   time,
   date,
   uuid,
+  decimal,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -146,8 +147,62 @@ export const aiChatMessages = pgTable("ai_chat_messages", {
   timestamp: timestamp("timestamp").defaultNow(),
 });
 
+// Subscriptions table
+export const subscriptions = pgTable("subscriptions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull().unique(),
+  type: varchar("type").notNull(), // 'personal', 'professional'
+  status: varchar("status").notNull().default('trial'), // 'trial', 'active', 'inactive', 'cancelled'
+  stripeCustomerId: varchar("stripe_customer_id"),
+  stripeSubscriptionId: varchar("stripe_subscription_id"),
+  currentPeriodStart: timestamp("current_period_start"),
+  currentPeriodEnd: timestamp("current_period_end"),
+  trialEnd: timestamp("trial_end"),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Households table for professional caregivers
+export const households = pgTable("households", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  subscriptionId: varchar("subscription_id").references(() => subscriptions.id).notNull(),
+  name: text("name").notNull(),
+  address: text("address"),
+  contactPhone: varchar("contact_phone"),
+  contactEmail: varchar("contact_email"),
+  notes: text("notes"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Household members (links patients to households)
+export const householdMembers = pgTable("household_members", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  householdId: varchar("household_id").references(() => households.id).notNull(),
+  patientId: varchar("patient_id").references(() => users.id).notNull(),
+  relationship: varchar("relationship"), // 'spouse', 'parent', 'sibling', etc.
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Billing history
+export const billingHistory = pgTable("billing_history", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  subscriptionId: varchar("subscription_id").references(() => subscriptions.id).notNull(),
+  stripeInvoiceId: varchar("stripe_invoice_id"),
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  currency: varchar("currency").notNull().default('usd'),
+  description: text("description"),
+  status: varchar("status").notNull(), // 'pending', 'paid', 'failed'
+  billingPeriodStart: timestamp("billing_period_start"),
+  billingPeriodEnd: timestamp("billing_period_end"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Relations
-export const usersRelations = relations(users, ({ many }) => ({
+export const usersRelations = relations(users, ({ one, many }) => ({
   caregiverRelationships: many(careRelationships, { relationName: 'caregiver' }),
   patientRelationships: many(careRelationships, { relationName: 'patient' }),
   medications: many(medications),
@@ -155,6 +210,8 @@ export const usersRelations = relations(users, ({ many }) => ({
   appointments: many(appointments),
   voiceCommands: many(voiceCommands),
   aiChatSessions: many(aiChatSessions),
+  subscription: one(subscriptions),
+  householdMemberships: many(householdMembers),
 }));
 
 export const careRelationshipsRelations = relations(careRelationships, ({ one }) => ({
@@ -226,6 +283,41 @@ export const aiChatMessagesRelations = relations(aiChatMessages, ({ one }) => ({
   }),
 }));
 
+export const subscriptionsRelations = relations(subscriptions, ({ one, many }) => ({
+  user: one(users, {
+    fields: [subscriptions.userId],
+    references: [users.id],
+  }),
+  households: many(households),
+  billingHistory: many(billingHistory),
+}));
+
+export const householdsRelations = relations(households, ({ one, many }) => ({
+  subscription: one(subscriptions, {
+    fields: [households.subscriptionId],
+    references: [subscriptions.id],
+  }),
+  members: many(householdMembers),
+}));
+
+export const householdMembersRelations = relations(householdMembers, ({ one }) => ({
+  household: one(households, {
+    fields: [householdMembers.householdId],
+    references: [households.id],
+  }),
+  patient: one(users, {
+    fields: [householdMembers.patientId],
+    references: [users.id],
+  }),
+}));
+
+export const billingHistoryRelations = relations(billingHistory, ({ one }) => ({
+  subscription: one(subscriptions, {
+    fields: [billingHistory.subscriptionId],
+    references: [subscriptions.id],
+  }),
+}));
+
 // Insert schemas
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, updatedAt: true });
 export const upsertUserSchema = createInsertSchema(users).omit({ createdAt: true, updatedAt: true });
@@ -236,6 +328,10 @@ export const insertAppointmentSchema = createInsertSchema(appointments).omit({ i
 export const insertVoiceCommandSchema = createInsertSchema(voiceCommands).omit({ id: true, createdAt: true });
 export const insertAiChatSessionSchema = createInsertSchema(aiChatSessions).omit({ id: true, startedAt: true });
 export const insertAiChatMessageSchema = createInsertSchema(aiChatMessages).omit({ id: true, timestamp: true });
+export const insertSubscriptionSchema = createInsertSchema(subscriptions).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertHouseholdSchema = createInsertSchema(households).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertHouseholdMemberSchema = createInsertSchema(householdMembers).omit({ id: true, createdAt: true });
+export const insertBillingHistorySchema = createInsertSchema(billingHistory).omit({ id: true, createdAt: true });
 
 // Types
 export type User = typeof users.$inferSelect;
@@ -255,3 +351,11 @@ export type AiChatSession = typeof aiChatSessions.$inferSelect;
 export type InsertAiChatSession = z.infer<typeof insertAiChatSessionSchema>;
 export type AiChatMessage = typeof aiChatMessages.$inferSelect;
 export type InsertAiChatMessage = z.infer<typeof insertAiChatMessageSchema>;
+export type Subscription = typeof subscriptions.$inferSelect;
+export type InsertSubscription = z.infer<typeof insertSubscriptionSchema>;
+export type Household = typeof households.$inferSelect;
+export type InsertHousehold = z.infer<typeof insertHouseholdSchema>;
+export type HouseholdMember = typeof householdMembers.$inferSelect;
+export type InsertHouseholdMember = z.infer<typeof insertHouseholdMemberSchema>;
+export type BillingHistory = typeof billingHistory.$inferSelect;
+export type InsertBillingHistory = z.infer<typeof insertBillingHistorySchema>;

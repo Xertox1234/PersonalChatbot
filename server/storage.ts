@@ -7,6 +7,10 @@ import {
   voiceCommands,
   aiChatSessions,
   aiChatMessages,
+  subscriptions,
+  households,
+  householdMembers,
+  billingHistory,
   type User,
   type UpsertUser,
   type CareRelationship,
@@ -23,6 +27,14 @@ import {
   type InsertAiChatSession,
   type AiChatMessage,
   type InsertAiChatMessage,
+  type Subscription,
+  type InsertSubscription,
+  type Household,
+  type InsertHousehold,
+  type HouseholdMember,
+  type InsertHouseholdMember,
+  type BillingHistory,
+  type InsertBillingHistory,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, gte, lte } from "drizzle-orm";
@@ -63,6 +75,18 @@ export interface IStorage {
   getChatSession(id: string): Promise<AiChatSession | undefined>;
   createChatMessage(message: InsertAiChatMessage): Promise<AiChatMessage>;
   getSessionMessages(sessionId: string): Promise<AiChatMessage[]>;
+  
+  // Subscription operations
+  getUserSubscription(userId: string): Promise<Subscription | undefined>;
+  createSubscription(subscription: InsertSubscription): Promise<Subscription>;
+  updateSubscription(id: string, subscription: Partial<InsertSubscription>): Promise<Subscription>;
+  
+  // Household operations
+  createHousehold(household: InsertHousehold): Promise<Household>;
+  getSubscriptionHouseholds(subscriptionId: string): Promise<Household[]>;
+  addHouseholdMember(member: InsertHouseholdMember): Promise<HouseholdMember>;
+  getHouseholdMembers(householdId: string): Promise<Array<HouseholdMember & { patient: User }>>;
+  getPatientHouseholds(patientId: string): Promise<Array<HouseholdMember & { household: Household }>>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -293,6 +317,90 @@ export class DatabaseStorage implements IStorage {
       .from(aiChatMessages)
       .where(eq(aiChatMessages.sessionId, sessionId))
       .orderBy(asc(aiChatMessages.timestamp));
+  }
+
+  // Subscription operations
+  async getUserSubscription(userId: string): Promise<Subscription | undefined> {
+    const [subscription] = await db
+      .select()
+      .from(subscriptions)
+      .where(eq(subscriptions.userId, userId));
+    return subscription;
+  }
+
+  async createSubscription(subscription: InsertSubscription): Promise<Subscription> {
+    const [result] = await db
+      .insert(subscriptions)
+      .values(subscription)
+      .returning();
+    return result;
+  }
+
+  async updateSubscription(id: string, subscription: Partial<InsertSubscription>): Promise<Subscription> {
+    const [result] = await db
+      .update(subscriptions)
+      .set({ ...subscription, updatedAt: new Date() })
+      .where(eq(subscriptions.id, id))
+      .returning();
+    return result;
+  }
+
+  // Household operations
+  async createHousehold(household: InsertHousehold): Promise<Household> {
+    const [result] = await db
+      .insert(households)
+      .values(household)
+      .returning();
+    return result;
+  }
+
+  async getSubscriptionHouseholds(subscriptionId: string): Promise<Household[]> {
+    return await db
+      .select()
+      .from(households)
+      .where(and(
+        eq(households.subscriptionId, subscriptionId),
+        eq(households.isActive, true)
+      ))
+      .orderBy(asc(households.name));
+  }
+
+  async addHouseholdMember(member: InsertHouseholdMember): Promise<HouseholdMember> {
+    const [result] = await db
+      .insert(householdMembers)
+      .values(member)
+      .returning();
+    return result;
+  }
+
+  async getHouseholdMembers(householdId: string): Promise<Array<HouseholdMember & { patient: User }>> {
+    return await db
+      .select()
+      .from(householdMembers)
+      .innerJoin(users, eq(householdMembers.patientId, users.id))
+      .where(and(
+        eq(householdMembers.householdId, householdId),
+        eq(householdMembers.isActive, true)
+      ))
+      .then(results => results.map(row => ({
+        ...row.household_members,
+        patient: row.users
+      })));
+  }
+
+  async getPatientHouseholds(patientId: string): Promise<Array<HouseholdMember & { household: Household }>> {
+    return await db
+      .select()
+      .from(householdMembers)
+      .innerJoin(households, eq(householdMembers.householdId, households.id))
+      .where(and(
+        eq(householdMembers.patientId, patientId),
+        eq(householdMembers.isActive, true)
+      ))
+      .then(results => results.map(row => ({
+        ...row.household_members,
+        household: row.households
+      })));
   }
 }
 

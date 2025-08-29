@@ -290,6 +290,71 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Subscription routes
+  app.get('/api/subscription/status', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const subscription = await storage.getUserSubscription(userId);
+      res.json(subscription);
+    } catch (error) {
+      console.error("Error fetching subscription:", error);
+      res.status(500).json({ message: "Failed to fetch subscription" });
+    }
+  });
+
+  // Onboarding routes
+  app.post('/api/onboarding/complete', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const {
+        subscriptionType,
+        patientCount,
+        householdCount,
+        firstName,
+        lastName,
+        experience
+      } = req.body;
+
+      // Update user profile with names
+      await storage.upsertUser({
+        id: userId,
+        firstName,
+        lastName,
+      });
+
+      // Create subscription with 14-day trial
+      const trialEnd = new Date();
+      trialEnd.setDate(trialEnd.getDate() + 14);
+
+      const subscription = await storage.createSubscription({
+        userId,
+        type: subscriptionType,
+        status: 'trial',
+        trialEnd,
+      });
+
+      // If professional mode, create initial households
+      if (subscriptionType === 'professional' && householdCount > 0) {
+        for (let i = 1; i <= householdCount; i++) {
+          await storage.createHousehold({
+            subscriptionId: subscription.id,
+            name: `Household ${i}`,
+            isActive: true,
+          });
+        }
+      }
+
+      res.json({
+        success: true,
+        subscription,
+        message: 'Onboarding completed successfully',
+      });
+    } catch (error) {
+      console.error("Error completing onboarding:", error);
+      res.status(500).json({ message: "Failed to complete onboarding" });
+    }
+  });
+
   // Emergency routes
   app.post('/api/emergency/alert', isAuthenticated, async (req: any, res) => {
     try {
