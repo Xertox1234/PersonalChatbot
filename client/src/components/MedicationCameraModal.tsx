@@ -46,15 +46,22 @@ export function MedicationCameraModal({
       try {
         mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
       } catch (backCameraError) {
-        // Fallback to any available camera
         console.warn('Back camera not available, trying any camera:', backCameraError);
-        constraints = {
-          video: { 
-            width: { ideal: 1920 },
-            height: { ideal: 1080 }
-          }
-        };
-        mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        try {
+          // Fallback to any available camera with basic constraints
+          constraints = {
+            video: { 
+              width: { ideal: 1920 },
+              height: { ideal: 1080 }
+            }
+          };
+          mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (basicError) {
+          console.warn('Basic camera constraints failed, trying minimal:', basicError);
+          // Last resort - just ask for video
+          constraints = { video: true };
+          mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        }
       }
       
       setStream(mediaStream);
@@ -91,9 +98,10 @@ export function MedicationCameraModal({
         // Clear interval after 15 seconds
         setTimeout(() => {
           clearInterval(checkInterval);
-          // If still not ready after 15 seconds, show error
+          // If still not ready after 15 seconds, enable anyway as fallback
           if (!isVideoReady) {
-            console.warn('Camera failed to initialize after 15 seconds');
+            console.warn('Camera failed to initialize after 15 seconds - enabling capture as fallback');
+            setIsVideoReady(true);
           }
         }, 15000);
         
@@ -156,11 +164,21 @@ export function MedicationCameraModal({
       
       // Check if video is actually playing and has dimensions
       if (video.videoWidth === 0 || video.videoHeight === 0) {
-        throw new Error('Video stream not ready - no dimensions available');
+        // Try to wait a bit and check again
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        if (video.videoWidth === 0 || video.videoHeight === 0) {
+          // Use default dimensions if video dimensions are unavailable
+          canvas.width = 640;
+          canvas.height = 480;
+          console.warn('Using default canvas dimensions as video dimensions unavailable');
+        } else {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+        }
+      } else {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
       }
-      
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
       
       ctx?.drawImage(video, 0, 0);
       
@@ -315,12 +333,12 @@ export function MedicationCameraModal({
             </Button>
             <Button
               onClick={capturePhoto}
-              disabled={!stream || !isVideoReady || isProcessing}
+              disabled={!stream || isProcessing}
               className="flex-1 touch-target bg-secondary hover:bg-secondary/90 text-secondary-foreground py-3 text-base font-medium"
               data-testid="button-capture-photo"
             >
               <Camera className="h-4 w-4 mr-2" />
-              {isProcessing ? 'Processing...' : (!isVideoReady ? 'Camera Loading...' : 'Capture')}
+              {isProcessing ? 'Processing...' : (!stream ? 'Starting Camera...' : (!isVideoReady ? 'Camera Loading...' : 'Capture'))}
             </Button>
           </div>
           
