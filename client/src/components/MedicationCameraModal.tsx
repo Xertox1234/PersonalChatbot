@@ -233,14 +233,22 @@ export function MedicationCameraModal({
   useEffect(() => {
     if (isOpen && step === 'camera' && !stream) {
       startCamera();
-    }
-    
-    return () => {
+    } else if (!isOpen || step !== 'camera') {
+      // Only stop camera when modal closes or leaving camera step
       if (stream) {
         stopCamera();
       }
+    }
+  }, [isOpen, step]); // Removed stream, startCamera, stopCamera from dependencies
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
     };
-  }, [isOpen, step, stream, startCamera, stopCamera]);
+  }, [stream]);
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>

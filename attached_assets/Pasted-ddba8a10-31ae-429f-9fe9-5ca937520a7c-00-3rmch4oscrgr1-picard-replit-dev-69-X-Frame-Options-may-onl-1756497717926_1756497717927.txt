@@ -1,0 +1,47 @@
+ddba8a10-31ae-429f-9fe9-5ca937520a7c-00-3rmch4oscrgr1.picard.replit.dev/:69  X-Frame-Options may only be set via an HTTP header sent along with a document. It may not be set inside <meta>.
+manifest.json:1  Manifest: Line: 1, column: 1, Syntax error.
+(index):1  <meta name="apple-mobile-web-app-capable" content="yes"> is deprecated. Please include <meta name="mobile-web-app-capable" content="yes">
+MedicationCameraModal.tsx:47 Starting camera...
+hook.js:608  Warning: Missing `Description` or `aria-describedby={undefined}` for {DialogContent}. Error Component Stack
+    at DescriptionWarning (dialog.tsx:533:66)
+    at dialog.tsx:385:13
+    at dialog.tsx:260:58
+    at Presence (presence.tsx:12:11)
+    at dialog.tsx:235:64
+    at slot.tsx:68:13
+    at slot.tsx:15:13
+    at primitive.tsx:39:13
+    at portal.tsx:22:22
+    at Presence (presence.tsx:12:11)
+    at Provider (create-context.tsx:59:15)
+    at DialogPortal (dialog.tsx:145:11)
+    at _c3 (dialog.tsx:35:6)
+    at Provider (create-context.tsx:59:15)
+    at Dialog (dialog.tsx:52:5)
+    at MedicationCameraModal (MedicationCameraModal.tsx:25:3)
+    at div (<anonymous>)
+    at Home (Home.tsx:36:48)
+    at Route (index.js:227:18)
+    at Switch (index.js:314:19)
+    at Router (App.tsx:14:55)
+    at Provider (create-context.tsx:59:15)
+    at TooltipProvider (tooltip.tsx:68:5)
+    at QueryClientProvider (QueryClientProvider.tsx:30:3)
+    at App (<anonymous>)
+overrideMethod @ hook.js:608
+(anonymous) @ dialog.tsx:542
+commitHookEffectListMount @ react-dom.development.js:23189
+commitPassiveMountOnFiber @ react-dom.development.js:24965
+commitPassiveMountEffects_complete @ react-dom.development.js:24930
+commitPassiveMountEffects_begin @ react-dom.development.js:24917
+commitPassiveMountEffects @ react-dom.development.js:24905
+flushPassiveEffectsImpl @ react-dom.development.js:27078
+flushPassiveEffects @ react-dom.development.js:27023
+commitRootImpl @ react-dom.development.js:26974
+commitRoot @ react-dom.development.js:26721
+performSyncWorkOnRoot @ react-dom.development.js:26156
+flushSyncCallbacks @ react-dom.development.js:12042
+(anonymous) @ react-dom.development.js:25690
+MedicationCameraModal.tsx:56 Got media stream, tracks: 1
+MedicationCameraModal.tsx:100 Stopping camera
+MedicationCameraModal.tsx:100 Stopping camera
