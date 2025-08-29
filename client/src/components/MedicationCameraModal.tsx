@@ -53,9 +53,9 @@ export function MedicationCameraModal({
       try {
         const devices = await navigator.mediaDevices.enumerateDevices();
         const cameras = devices.filter(d => d.kind === 'videoinput');
-        console.log(`Found ${cameras.length} cameras:`, cameras.map(c => c.label || 'Unnamed camera'));
+        addDiagnostic(`Found ${cameras.length} cameras: [${cameras.map(c => c.label || 'Unnamed camera').join(', ')}]`);
       } catch (enumError) {
-        console.warn('Could not enumerate devices:', enumError);
+        addDiagnostic(`Device enumeration failed: ${enumError.message}`);
       }
 
       // Try with environment camera first (back camera on mobile)
@@ -90,14 +90,24 @@ export function MedicationCameraModal({
       }
       
       setStream(mediaStream);
+      addDiagnostic(`Got media stream with ${mediaStream.getVideoTracks().length} video tracks`);
+      
       if (videoRef.current) {
+        addDiagnostic('Setting video srcObject...');
         videoRef.current.srcObject = mediaStream;
         
         // Add multiple event listeners to catch when video is ready
         const handleVideoReady = () => {
-          if (videoRef.current && videoRef.current.videoWidth > 0 && videoRef.current.videoHeight > 0) {
-            console.log('Camera stream ready with dimensions:', videoRef.current.videoWidth, 'x', videoRef.current.videoHeight);
-            setIsVideoReady(true);
+          if (videoRef.current) {
+            const width = videoRef.current.videoWidth;
+            const height = videoRef.current.videoHeight;
+            const readyState = videoRef.current.readyState;
+            addDiagnostic(`Video event - dimensions: ${width}x${height}, readyState: ${readyState}`);
+            
+            if (width > 0 && height > 0) {
+              addDiagnostic(`Camera ready! ${width}x${height}`);
+              setIsVideoReady(true);
+            }
           }
         };
         
@@ -130,17 +140,30 @@ export function MedicationCameraModal({
           }
         }, 15000);
         
-        // Ensure video starts playing
-        videoRef.current.play().catch(playError => {
-          console.warn('Video play failed:', playError);
+        // Add error handler first
+        videoRef.current.addEventListener('error', (e) => {
+          addDiagnostic(`Video element error: ${e}`);
         });
         
-        // Add error handler
-        videoRef.current.addEventListener('error', (e) => {
-          console.error('Video error:', e);
-        });
+        // Ensure video starts playing
+        videoRef.current.play()
+          .then(() => {
+            addDiagnostic('Video play() succeeded');
+          })
+          .catch(playError => {
+            addDiagnostic(`Video play() failed: ${playError.name} - ${playError.message}`);
+          });
       }
-      console.log('Camera stream set successfully');
+      // Check video element status after a brief delay
+      setTimeout(() => {
+        if (videoRef.current) {
+          const video = videoRef.current;
+          addDiagnostic(`Video status check: paused=${video.paused}, readyState=${video.readyState}, networkState=${video.networkState}`);
+          addDiagnostic(`Video dimensions: ${video.videoWidth}x${video.videoHeight}, element size: ${video.clientWidth}x${video.clientHeight}`);
+        }
+      }, 1000);
+      
+      addDiagnostic('Camera stream setup complete');
     } catch (error) {
       console.error('Error accessing camera:', error);
       let errorMessage = "Unable to access camera. Please check permissions.";
