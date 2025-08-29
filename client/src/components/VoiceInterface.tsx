@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { useVoice } from '@/hooks/useVoice';
 import { useToast } from '@/hooks/use-toast';
@@ -15,12 +15,22 @@ export function VoiceInterface({ onCommand, className }: VoiceInterfaceProps) {
   const { toast } = useToast();
   const [isProcessing, setIsProcessing] = useState(false);
   const [lastProcessedTranscript, setLastProcessedTranscript] = useState('');
+  const [userInitiatedListening, setUserInitiatedListening] = useState(false);
+
+  // Reset userInitiatedListening when voice recognition stops
+  useEffect(() => {
+    if (!voiceState.isListening && userInitiatedListening) {
+      setUserInitiatedListening(false);
+    }
+  }, [voiceState.isListening, userInitiatedListening]);
 
   const handleVoiceToggle = async () => {
     if (voiceState.isListening) {
       stopListening();
+      setUserInitiatedListening(false);
     } else {
       startListening();
+      setUserInitiatedListening(true);
     }
   };
 
@@ -66,8 +76,8 @@ export function VoiceInterface({ onCommand, className }: VoiceInterfaceProps) {
     }
   };
 
-  // Process transcript when it's received (only if not already processed)
-  if (voiceState.transcript && !isProcessing && voiceState.transcript !== lastProcessedTranscript) {
+  // Process transcript only when user has actively initiated listening and transcript is new
+  if (voiceState.transcript && !isProcessing && voiceState.transcript !== lastProcessedTranscript && userInitiatedListening) {
     handleTranscriptReceived(voiceState.transcript);
   }
 
