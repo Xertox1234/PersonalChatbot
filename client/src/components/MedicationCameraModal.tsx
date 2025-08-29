@@ -19,222 +19,31 @@ export function MedicationCameraModal({
   patientId 
 }: MedicationCameraModalProps) {
   const { toast } = useToast();
-  const [isCapturing, setIsCapturing] = useState(false);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [isVideoReady, setIsVideoReady] = useState(false);
-  const [diagnostics, setDiagnostics] = useState<string[]>([]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Add diagnostic information
-  const addDiagnostic = (message: string) => {
-    console.log('Camera Diagnostic:', message);
-    setDiagnostics(prev => [...prev, message]);
-  };
-
   const startCamera = useCallback(async () => {
     try {
-      // Check secure context first (HTTPS required)
-      if (!window.isSecureContext) {
-        throw new Error('Camera requires HTTPS or localhost. Current site is not secure.');
-      }
-      
-      // Check if getUserMedia is supported
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('Camera not supported on this device');
-      }
-      
-      addDiagnostic(`Secure context: ${window.isSecureContext}`);
-      addDiagnostic(`Protocol: ${window.location.protocol}`);
-      addDiagnostic('Starting camera initialization...');
-      
-      // List available devices for debugging
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const cameras = devices.filter(d => d.kind === 'videoinput');
-        addDiagnostic(`Found ${cameras.length} cameras: [${cameras.map(c => c.label || 'Unnamed camera').join(', ')}]`);
-      } catch (enumError) {
-        const errorMsg = enumError instanceof Error ? enumError.message : String(enumError);
-        addDiagnostic(`Device enumeration failed: ${errorMsg}`);
-      }
-
-      // Try with environment camera first (back camera on mobile)
-      let constraints: MediaStreamConstraints = {
-        video: { 
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
-        }
-      };
-
-      let mediaStream;
-      try {
-        mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
-      } catch (backCameraError) {
-        console.warn('Back camera not available, trying any camera:', backCameraError);
-        try {
-          // Fallback to any available camera with basic constraints
-          constraints = {
-            video: { 
-              width: { ideal: 1920 },
-              height: { ideal: 1080 }
-            }
-          };
-          mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
-        } catch (basicError) {
-          console.warn('Basic camera constraints failed, trying minimal:', basicError);
-          // Last resort - just ask for video
-          constraints = { video: true };
-          mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
-        }
-      }
+      // Simple, working camera request
+      const mediaStream = await navigator.mediaDevices.getUserMedia({ 
+        video: true 
+      });
       
       setStream(mediaStream);
-      addDiagnostic(`Got media stream with ${mediaStream.getVideoTracks().length} video tracks`);
       
+      // Directly set and play video
       if (videoRef.current) {
-        addDiagnostic('Setting video srcObject...');
-        const video = videoRef.current;
-        
-        // Ensure video is properly configured
-        video.muted = true;
-        video.autoplay = true;
-        video.playsInline = true;
-        
-        video.srcObject = mediaStream;
-        addDiagnostic('Video srcObject set, checking if stream is active...');
-        
-        // Check stream status
-        const videoTrack = mediaStream.getVideoTracks()[0];
-        if (videoTrack) {
-          addDiagnostic(`Video track: enabled=${videoTrack.enabled}, readyState=${videoTrack.readyState}, muted=${videoTrack.muted}`);
-        }
-        
-        // Add multiple event listeners to catch when video is ready
-        const handleVideoReady = () => {
-          if (videoRef.current) {
-            const width = videoRef.current.videoWidth;
-            const height = videoRef.current.videoHeight;
-            const readyState = videoRef.current.readyState;
-            addDiagnostic(`Video event - dimensions: ${width}x${height}, readyState: ${readyState}`);
-            
-            if (width > 0 && height > 0) {
-              addDiagnostic(`Camera ready! ${width}x${height}`);
-              setIsVideoReady(true);
-            }
-          }
+        videoRef.current.srcObject = mediaStream;
+        videoRef.current.onloadedmetadata = () => {
+          videoRef.current?.play();
         };
-        
-        videoRef.current.addEventListener('loadedmetadata', handleVideoReady);
-        videoRef.current.addEventListener('canplay', handleVideoReady);
-        videoRef.current.addEventListener('loadeddata', handleVideoReady);
-        
-        // Also check periodically in case events don't fire
-        const checkInterval = setInterval(() => {
-          if (videoRef.current) {
-            const width = videoRef.current.videoWidth;
-            const height = videoRef.current.videoHeight;
-            const readyState = videoRef.current.readyState;
-            const paused = videoRef.current.paused;
-            
-            if (width > 0 && height > 0) {
-              addDiagnostic(`Camera ready via interval check: ${width}x${height}`);
-              setIsVideoReady(true);
-              clearInterval(checkInterval);
-            } else {
-              // Periodic diagnostic update
-              if (Date.now() % 2000 < 200) { // Every ~2 seconds
-                addDiagnostic(`Checking: ${width}x${height}, readyState=${readyState}, paused=${paused}`);
-              }
-            }
-          }
-        }, 200); // Check more frequently
-        
-        // Clear interval after 15 seconds
-        setTimeout(() => {
-          clearInterval(checkInterval);
-          // If still not ready after 15 seconds, enable anyway as fallback
-          if (!isVideoReady) {
-            console.warn('Camera failed to initialize after 15 seconds - enabling capture as fallback');
-            setIsVideoReady(true);
-          }
-        }, 15000);
-        
-        // Add error handler first
-        videoRef.current.addEventListener('error', (e) => {
-          addDiagnostic(`Video element error: ${e}`);
-        });
-        
-        // Wait a moment for srcObject to be set, then start playing
-        setTimeout(async () => {
-          if (videoRef.current) {
-            addDiagnostic('Attempting to play video...');
-            try {
-              await videoRef.current.play();
-              addDiagnostic('Video play() succeeded');
-            } catch (playError) {
-              const errorMsg = playError instanceof Error ? `${playError.name} - ${playError.message}` : String(playError);
-              addDiagnostic(`Video play() failed: ${errorMsg}`);
-              
-              // Try alternative approach - load then play
-              try {
-                videoRef.current.load();
-                await videoRef.current.play();
-                addDiagnostic('Video play() succeeded after load()');
-              } catch (secondError) {
-                const secondErrorMsg = secondError instanceof Error ? `${secondError.name} - ${secondError.message}` : String(secondError);
-                addDiagnostic(`Second play attempt failed: ${secondErrorMsg}`);
-              }
-            }
-          }
-        }, 100);
       }
-      // Check video element status after a brief delay
-      setTimeout(() => {
-        if (videoRef.current) {
-          const video = videoRef.current;
-          addDiagnostic(`Video status check: paused=${video.paused}, readyState=${video.readyState}, networkState=${video.networkState}`);
-          addDiagnostic(`Video dimensions: ${video.videoWidth}x${video.videoHeight}, element size: ${video.clientWidth}x${video.clientHeight}`);
-        }
-      }, 1000);
-      
-      addDiagnostic('Camera stream setup complete');
     } catch (error) {
-      console.error('Error accessing camera:', error);
-      let errorMessage = "Unable to access camera. Please check permissions.";
-      
-      if (error instanceof DOMException) {
-        switch (error.name) {
-          case 'NotAllowedError':
-          case 'PermissionDeniedError':
-            errorMessage = "Camera access denied. Please click 'Allow' when prompted and refresh the page if needed.";
-            break;
-          case 'NotFoundError':
-          case 'DevicesNotFoundError':
-            errorMessage = "No camera found on this device.";
-            break;
-          case 'NotReadableError':
-          case 'TrackStartError':
-            errorMessage = "Camera is being used by another application. Please close other apps using the camera.";
-            break;
-          case 'OverconstrainedError':
-            errorMessage = "Camera constraints cannot be satisfied. Trying with basic settings...";
-            break;
-          case 'TypeError':
-            errorMessage = "Invalid camera configuration or insecure context.";
-            break;
-          case 'NotSupportedError':
-            errorMessage = "Camera not supported on this device.";
-            break;
-        }
-      } else if (error instanceof Error && error.message?.includes('HTTPS')) {
-        errorMessage = "Camera requires a secure connection (HTTPS). Please use HTTPS or localhost.";
-      }
-      
       toast({
-        title: "Camera Access Error",
-        description: errorMessage,
+        title: "Camera Error",
+        description: "Could not access camera. Please check permissions.",
         variant: "destructive",
       });
     }
@@ -244,15 +53,14 @@ export function MedicationCameraModal({
     if (stream) {
       stream.getTracks().forEach(track => track.stop());
       setStream(null);
-      setIsVideoReady(false);
     }
   }, [stream]);
 
   const capturePhoto = useCallback(async () => {
-    if (!videoRef.current || !canvasRef.current) {
+    if (!videoRef.current || !canvasRef.current || !stream) {
       toast({
-        title: "Capture Error",
-        description: "Camera not ready. Please wait for the camera to load.",
+        title: "Error",
+        description: "Camera not ready",
         variant: "destructive",
       });
       return;
@@ -264,33 +72,17 @@ export function MedicationCameraModal({
       const canvas = canvasRef.current;
       const ctx = canvas.getContext('2d');
       
-      // Check if video is actually playing and has dimensions
-      if (video.videoWidth === 0 || video.videoHeight === 0) {
-        // Try to wait a bit and check again
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        if (video.videoWidth === 0 || video.videoHeight === 0) {
-          // Use default dimensions if video dimensions are unavailable
-          canvas.width = 640;
-          canvas.height = 480;
-          console.warn('Using default canvas dimensions as video dimensions unavailable');
-        } else {
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-        }
-      } else {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-      }
+      // Set canvas size to video size or default
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
       
-      ctx?.drawImage(video, 0, 0);
+      // Draw current video frame
+      ctx?.drawImage(video, 0, 0, canvas.width, canvas.height);
       
-      const fullImageData = canvas.toDataURL('image/jpeg', 0.8);
-      const imageBase64 = fullImageData.split(',')[1];
+      const imageData = canvas.toDataURL('image/jpeg', 0.8);
+      const imageBase64 = imageData.split(',')[1];
       
-      console.log('Capturing photo - video dimensions:', video.videoWidth, 'x', video.videoHeight);
-      console.log('Image data length:', imageBase64.length);
-      
-      // Send to OCR and AI analysis
+      // Send to OCR
       const response = await fetch('/api/ocr/analyze-medication', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -299,60 +91,40 @@ export function MedicationCameraModal({
       });
 
       if (!response.ok) {
-        throw new Error('Failed to analyze medication photo');
+        throw new Error('Failed to analyze photo');
       }
 
       const result = await response.json();
       
-      if (result.medicationAnalysis.confidence < 0.5) {
-        toast({
-          title: "Low Confidence Detection",
-          description: "Please try taking a clearer photo or enter medication details manually.",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      // Pass detected medication data to parent
+      // Pass result to parent
       onMedicationDetected({
         ...result.medicationAnalysis,
         patientId,
-        imageUrl: fullImageData,
+        imageUrl: imageData,
       });
       
       toast({
-        title: "Medication Detected",
-        description: `Found: ${result.medicationAnalysis.name}`,
+        title: "Photo Captured",
+        description: "Analyzing medication...",
       });
       
       onClose();
     } catch (error) {
-      console.error('Error capturing medication photo:', error);
-      let errorMessage = "Failed to analyze medication photo. Please try again.";
-      
-      if (error instanceof Error && error.message && error.message.includes('Video stream not ready')) {
-        errorMessage = "Camera is still loading. Please wait a moment and try again.";
-      }
-      
       toast({
-        title: "Photo Capture Error",
-        description: errorMessage,
+        title: "Capture Failed",
+        description: "Could not capture photo. Try again.",
         variant: "destructive",
       });
     } finally {
       setIsProcessing(false);
     }
-  }, [toast, onMedicationDetected, patientId, onClose]);
+  }, [toast, onMedicationDetected, patientId, onClose, stream]);
 
   const handleVoiceCommand = (command: string) => {
-    // Process voice description of medication
     toast({
-      title: "Voice Description Received",
-      description: `"${command}" - Processing medication details...`,
+      title: "Voice Command",
+      description: `Processing: "${command}"`,
     });
-    
-    // In a real implementation, this would process the voice description
-    // and extract medication information using Claude AI
   };
 
   // Start camera when modal opens
@@ -364,7 +136,6 @@ export function MedicationCameraModal({
       stopCamera();
     }
     
-    // Cleanup function to stop camera when component unmounts
     return () => {
       if (stream) {
         stopCamera();
@@ -390,24 +161,14 @@ export function MedicationCameraModal({
           {/* Camera Preview */}
           <div className="relative bg-muted rounded-lg h-64 overflow-hidden">
             {stream ? (
-              <div className="relative w-full h-full">
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  className="w-full h-full object-cover"
-                  data-testid="video-camera-preview"
-                />
-                {!isVideoReady && (
-                  <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                    <div className="text-center text-white">
-                      <Camera className="h-8 w-8 mx-auto mb-2 animate-pulse" />
-                      <p className="text-sm">Camera loading...</p>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-cover"
+                data-testid="video-camera-preview"
+              />
             ) : (
               <div className="h-full flex items-center justify-center">
                 <div className="text-center">
@@ -440,7 +201,7 @@ export function MedicationCameraModal({
               data-testid="button-capture-photo"
             >
               <Camera className="h-4 w-4 mr-2" />
-              {isProcessing ? 'Processing...' : (!stream ? 'Starting Camera...' : (!isVideoReady ? 'Camera Loading...' : 'Capture'))}
+              {isProcessing ? 'Processing...' : 'Capture'}
             </Button>
           </div>
           
@@ -454,18 +215,6 @@ export function MedicationCameraModal({
               className="justify-center"
             />
           </div>
-          
-          {/* Diagnostic Information */}
-          {diagnostics.length > 0 && (
-            <div className="pt-4 border-t border-border">
-              <p className="text-xs text-muted-foreground mb-2">Camera Diagnostics:</p>
-              <div className="max-h-32 overflow-y-auto text-xs text-muted-foreground space-y-1">
-                {diagnostics.map((msg, idx) => (
-                  <div key={idx} className="font-mono">• {msg}</div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </DialogContent>
     </Dialog>
