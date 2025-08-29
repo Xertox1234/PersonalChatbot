@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
@@ -27,13 +27,34 @@ export function MedicationCameraModal({
 
   const startCamera = useCallback(async () => {
     try {
-      const mediaStream = await navigator.mediaDevices.getUserMedia({
+      // Check if getUserMedia is supported
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Camera not supported on this device');
+      }
+
+      // Try with environment camera first (back camera on mobile)
+      let constraints = {
         video: { 
-          facingMode: 'environment', // Use back camera on mobile
+          facingMode: { ideal: 'environment' },
           width: { ideal: 1920 },
           height: { ideal: 1080 }
         }
-      });
+      };
+
+      let mediaStream;
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (backCameraError) {
+        // Fallback to any available camera
+        console.warn('Back camera not available, trying any camera:', backCameraError);
+        constraints = {
+          video: { 
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          }
+        };
+        mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+      }
       
       setStream(mediaStream);
       if (videoRef.current) {
@@ -41,9 +62,19 @@ export function MedicationCameraModal({
       }
     } catch (error) {
       console.error('Error accessing camera:', error);
+      let errorMessage = "Unable to access camera. Please check permissions.";
+      
+      if (error.name === 'NotAllowedError') {
+        errorMessage = "Camera access denied. Please allow camera permission and try again.";
+      } else if (error.name === 'NotFoundError') {
+        errorMessage = "No camera found on this device.";
+      } else if (error.name === 'NotSupportedError') {
+        errorMessage = "Camera not supported on this device.";
+      }
+      
       toast({
         title: "Camera Access Error",
-        description: "Unable to access camera. Please check permissions.",
+        description: errorMessage,
         variant: "destructive",
       });
     }
@@ -132,14 +163,14 @@ export function MedicationCameraModal({
   };
 
   // Start camera when modal opens
-  useState(() => {
+  useEffect(() => {
     if (isOpen && !stream) {
       startCamera();
     }
     if (!isOpen && stream) {
       stopCamera();
     }
-  });
+  }, [isOpen, stream, startCamera, stopCamera]);
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
