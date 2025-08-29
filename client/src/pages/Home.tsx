@@ -147,6 +147,8 @@ export default function Home() {
       handleEmergencyContact();
     } else if (command.toLowerCase().includes('add') && command.toLowerCase().includes('medication')) {
       setShowCameraModal(true);
+    } else if (command.toLowerCase().includes('schedule') && (command.toLowerCase().includes('appointment') || command.toLowerCase().includes('doctor'))) {
+      setShowVoiceModal(true);
     } else {
       toast({
         title: "Voice Command Received",
@@ -167,6 +169,9 @@ export default function Home() {
       if (dueMedication) {
         handleMarkMedicationTaken(dueMedication.id);
       }
+    } else if (voiceCommand.toLowerCase().includes('schedule') && (voiceCommand.toLowerCase().includes('appointment') || voiceCommand.toLowerCase().includes('doctor'))) {
+      // Open the appointment scheduling modal
+      setShowScheduleModal(true);
     }
     setShowVoiceModal(false);
     setVoiceCommand('');
@@ -705,9 +710,9 @@ export default function Home() {
         command={voiceCommand}
         details={{
           patient: selectedPatient ? `${selectedPatient.firstName} ${selectedPatient.lastName}` : '',
-          medication: 'Metformin 500mg',
-          time: '2:00 PM Today',
-          action: 'Mark as taken',
+          medication: voiceCommand.toLowerCase().includes('schedule') ? undefined : 'Metformin 500mg',
+          time: voiceCommand.toLowerCase().includes('schedule') ? undefined : '2:00 PM Today',
+          action: voiceCommand.toLowerCase().includes('schedule') ? 'Open appointment scheduling form' : 'Mark as taken',
         }}
       />
 
