@@ -55,7 +55,8 @@ export function MedicationCameraModal({
         const cameras = devices.filter(d => d.kind === 'videoinput');
         addDiagnostic(`Found ${cameras.length} cameras: [${cameras.map(c => c.label || 'Unnamed camera').join(', ')}]`);
       } catch (enumError) {
-        addDiagnostic(`Device enumeration failed: ${enumError.message}`);
+        const errorMsg = enumError instanceof Error ? enumError.message : String(enumError);
+        addDiagnostic(`Device enumeration failed: ${errorMsg}`);
       }
 
       // Try with environment camera first (back camera on mobile)
@@ -107,7 +108,8 @@ export function MedicationCameraModal({
         // Check stream status
         const videoTrack = mediaStream.getVideoTracks()[0];
         if (videoTrack) {
-          addDiagnostic(`Video track: enabled=${videoTrack.enabled}, readyState=${videoTrack.readyState}, muted=${videoTrack.muted}`);\n        }
+          addDiagnostic(`Video track: enabled=${videoTrack.enabled}, readyState=${videoTrack.readyState}, muted=${videoTrack.muted}`);
+        }
         
         // Add multiple event listeners to catch when video is ready
         const handleVideoReady = () => {
@@ -172,7 +174,8 @@ export function MedicationCameraModal({
               await videoRef.current.play();
               addDiagnostic('Video play() succeeded');
             } catch (playError) {
-              addDiagnostic(`Video play() failed: ${playError.name} - ${playError.message}`);
+              const errorMsg = playError instanceof Error ? `${playError.name} - ${playError.message}` : String(playError);
+              addDiagnostic(`Video play() failed: ${errorMsg}`);
               
               // Try alternative approach - load then play
               try {
@@ -180,7 +183,8 @@ export function MedicationCameraModal({
                 await videoRef.current.play();
                 addDiagnostic('Video play() succeeded after load()');
               } catch (secondError) {
-                addDiagnostic(`Second play attempt failed: ${secondError.name} - ${secondError.message}`);
+                const secondErrorMsg = secondError instanceof Error ? `${secondError.name} - ${secondError.message}` : String(secondError);
+                addDiagnostic(`Second play attempt failed: ${secondErrorMsg}`);
               }
             }
           }
@@ -224,7 +228,7 @@ export function MedicationCameraModal({
             errorMessage = "Camera not supported on this device.";
             break;
         }
-      } else if (error.message?.includes('HTTPS')) {
+      } else if (error instanceof Error && error.message?.includes('HTTPS')) {
         errorMessage = "Camera requires a secure connection (HTTPS). Please use HTTPS or localhost.";
       }
       
