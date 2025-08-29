@@ -23,14 +23,39 @@ export function MedicationCameraModal({
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isVideoReady, setIsVideoReady] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<string[]>([]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
+  // Add diagnostic information
+  const addDiagnostic = (message: string) => {
+    console.log('Camera Diagnostic:', message);
+    setDiagnostics(prev => [...prev, message]);
+  };
+
   const startCamera = useCallback(async () => {
     try {
+      // Check secure context first (HTTPS required)
+      if (!window.isSecureContext) {
+        throw new Error('Camera requires HTTPS or localhost. Current site is not secure.');
+      }
+      
       // Check if getUserMedia is supported
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         throw new Error('Camera not supported on this device');
+      }
+      
+      addDiagnostic(`Secure context: ${window.isSecureContext}`);
+      addDiagnostic(`Protocol: ${window.location.protocol}`);
+      addDiagnostic('Starting camera initialization...');
+      
+      // List available devices for debugging
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cameras = devices.filter(d => d.kind === 'videoinput');
+        console.log(`Found ${cameras.length} cameras:`, cameras.map(c => c.label || 'Unnamed camera'));
+      } catch (enumError) {
+        console.warn('Could not enumerate devices:', enumError);
       }
 
       // Try with environment camera first (back camera on mobile)
@@ -121,13 +146,31 @@ export function MedicationCameraModal({
       let errorMessage = "Unable to access camera. Please check permissions.";
       
       if (error instanceof DOMException) {
-        if (error.name === 'NotAllowedError') {
-          errorMessage = "Camera access denied. Please allow camera permission and try again.";
-        } else if (error.name === 'NotFoundError') {
-          errorMessage = "No camera found on this device.";
-        } else if (error.name === 'NotSupportedError') {
-          errorMessage = "Camera not supported on this device.";
+        switch (error.name) {
+          case 'NotAllowedError':
+          case 'PermissionDeniedError':
+            errorMessage = "Camera access denied. Please click 'Allow' when prompted and refresh the page if needed.";
+            break;
+          case 'NotFoundError':
+          case 'DevicesNotFoundError':
+            errorMessage = "No camera found on this device.";
+            break;
+          case 'NotReadableError':
+          case 'TrackStartError':
+            errorMessage = "Camera is being used by another application. Please close other apps using the camera.";
+            break;
+          case 'OverconstrainedError':
+            errorMessage = "Camera constraints cannot be satisfied. Trying with basic settings...";
+            break;
+          case 'TypeError':
+            errorMessage = "Invalid camera configuration or insecure context.";
+            break;
+          case 'NotSupportedError':
+            errorMessage = "Camera not supported on this device.";
+            break;
         }
+      } else if (error.message?.includes('HTTPS')) {
+        errorMessage = "Camera requires a secure connection (HTTPS). Please use HTTPS or localhost.";
       }
       
       toast({
@@ -352,6 +395,18 @@ export function MedicationCameraModal({
               className="justify-center"
             />
           </div>
+          
+          {/* Diagnostic Information */}
+          {diagnostics.length > 0 && (
+            <div className="pt-4 border-t border-border">
+              <p className="text-xs text-muted-foreground mb-2">Camera Diagnostics:</p>
+              <div className="max-h-32 overflow-y-auto text-xs text-muted-foreground space-y-1">
+                {diagnostics.map((msg, idx) => (
+                  <div key={idx} className="font-mono">• {msg}</div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>
