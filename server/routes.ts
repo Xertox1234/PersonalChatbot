@@ -163,20 +163,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: 'Image data required' });
       }
 
-      try {
-        const ocrResult = await ocrService.extractMedicationFromPhoto(imageBase64);
-        const medicationAnalysis = await claudeService.analyzeMedicationFromOCR(ocrResult.ocrText);
-        
-        res.json({
-          ocrResult,
-          medicationAnalysis,
-        });
-      } catch (ocrError) {
-        // If OCR/Claude fails, return mock data so camera functionality works
-        console.log("OCR/Claude failed, returning demo data:", ocrError.message);
-        res.json({
+      if (!process.env.OPENAI_API_KEY) {
+        return res.json({
           ocrResult: {
-            ocrText: "Demo Mode - OCR not configured",
+            ocrText: "Demo Mode - OpenAI API not configured",
             confidence: 0.6
           },
           medicationAnalysis: {
@@ -184,10 +174,69 @@ export async function registerRoutes(app: Express): Promise<Server> {
             dosage: "10mg",
             frequency: "Once daily",
             confidence: 0.6,
-            instructions: "Demo mode - Please configure OCR and Claude API keys for full functionality"
+            instructions: "Demo mode - Please configure OpenAI API key for full functionality"
           }
         });
       }
+
+      // Use OpenAI Vision API directly
+      const OpenAI = require('openai');
+      const openai = new OpenAI({
+        apiKey: process.env.OPENAI_API_KEY,
+      });
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o", // Use gpt-4o for vision capabilities
+        messages: [
+          {
+            role: "system",
+            content: `You are a medical assistant that analyzes medication photos. Extract medication information and return it as valid JSON in this exact format:
+            {
+              "name": "medication name",
+              "dosage": "dosage amount with units",
+              "frequency": "how often to take",
+              "instructions": "additional instructions or warnings",
+              "confidence": 0.8,
+              "ocrText": "all text visible in the image"
+            }
+            Only return the JSON object, no other text.`
+          },
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: "Please analyze this medication bottle/package photo and extract the medication information."
+              },
+              {
+                type: "image_url",
+                image_url: {
+                  url: `data:image/jpeg;base64,${imageBase64}`
+                }
+              }
+            ]
+          }
+        ],
+        max_tokens: 500,
+        response_format: { type: "json_object" }
+      });
+
+      const analysisText = response.choices[0].message.content;
+      const analysis = JSON.parse(analysisText);
+      
+      res.json({
+        ocrResult: {
+          ocrText: analysis.ocrText || "Text extracted from image",
+          confidence: analysis.confidence || 0.8
+        },
+        medicationAnalysis: {
+          name: analysis.name || "Unknown Medication",
+          dosage: analysis.dosage || "Not specified",
+          frequency: analysis.frequency || "As directed",
+          instructions: analysis.instructions || "",
+          confidence: analysis.confidence || 0.8
+        }
+      });
     } catch (error) {
       console.error("Error analyzing medication photo:", error);
       res.status(500).json({ message: "Failed to analyze medication photo" });

@@ -47,35 +47,44 @@ export function MedicationCameraModal({
       console.log('Starting camera...');
       const mediaStream = await navigator.mediaDevices.getUserMedia({ 
         video: { 
-          width: { ideal: 640 },
-          height: { ideal: 480 }
+          width: { ideal: 640, max: 1280 },
+          height: { ideal: 480, max: 720 },
+          facingMode: 'environment' // Use back camera on mobile when available
         } 
       });
       
-      console.log('Got media stream');
+      console.log('Got media stream, tracks:', mediaStream.getVideoTracks().length);
       setStream(mediaStream);
       
-      // Set video source and force play
+      // Set video source and ensure it plays
       if (videoRef.current) {
         console.log('Setting video source');
-        videoRef.current.srcObject = mediaStream;
+        const video = videoRef.current;
         
-        // Multiple approaches to ensure video plays
-        videoRef.current.onloadedmetadata = () => {
-          console.log('Video metadata loaded');
-          if (videoRef.current) {
-            videoRef.current.play().then(() => {
-              console.log('Video playing successfully');
-            }).catch(e => console.warn('Video play failed:', e));
-          }
+        // Set all required attributes
+        video.srcObject = mediaStream;
+        video.autoplay = true;
+        video.playsInline = true;
+        video.muted = true;
+        
+        // Wait for metadata and play
+        const playVideo = () => {
+          console.log(`Video ready: ${video.videoWidth}x${video.videoHeight}`);
+          video.play().then(() => {
+            console.log('Video playing successfully');
+          }).catch(e => {
+            console.warn('Video play failed:', e);
+            // Try again after a short delay
+            setTimeout(() => video.play().catch(console.warn), 500);
+          });
         };
         
-        // Force immediate play attempt
-        setTimeout(() => {
-          if (videoRef.current) {
-            videoRef.current.play().catch(e => console.warn('Immediate play failed:', e));
-          }
-        }, 100);
+        if (video.readyState >= 1) {
+          playVideo();
+        } else {
+          video.onloadedmetadata = playVideo;
+          video.oncanplay = playVideo;
+        }
       }
     } catch (error) {
       console.error('Camera error:', error);
@@ -264,9 +273,13 @@ export function MedicationCameraModal({
                       autoPlay
                       playsInline
                       muted
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover bg-black"
                       data-testid="video-camera-preview"
-                      style={{ transform: 'scaleX(-1)' }} // Mirror effect for better UX
+                      style={{ 
+                        transform: 'scaleX(-1)',
+                        minHeight: '256px',
+                        display: 'block'
+                      }}
                     />
                     <div className="absolute top-2 right-2 bg-green-500 w-3 h-3 rounded-full"></div>
                     <div className="absolute bottom-2 left-2 text-xs text-white bg-black bg-opacity-50 px-2 py-1 rounded">
