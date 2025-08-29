@@ -22,6 +22,7 @@ export function MedicationCameraModal({
   const [isCapturing, setIsCapturing] = useState(false);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isVideoReady, setIsVideoReady] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -59,10 +60,16 @@ export function MedicationCameraModal({
       setStream(mediaStream);
       if (videoRef.current) {
         videoRef.current.srcObject = mediaStream;
+        
         // Add event listener to know when video is ready
-        videoRef.current.addEventListener('loadedmetadata', () => {
+        const handleVideoReady = () => {
           console.log('Camera stream ready with dimensions:', videoRef.current?.videoWidth, 'x', videoRef.current?.videoHeight);
-        });
+          setIsVideoReady(true);
+        };
+        
+        videoRef.current.addEventListener('loadedmetadata', handleVideoReady);
+        videoRef.current.addEventListener('canplay', handleVideoReady);
+        
         // Ensure video starts playing
         videoRef.current.play().catch(playError => {
           console.warn('Video play failed:', playError);
@@ -95,6 +102,7 @@ export function MedicationCameraModal({
     if (stream) {
       stream.getTracks().forEach(track => track.stop());
       setStream(null);
+      setIsVideoReady(false);
     }
   }, [stream]);
 
@@ -230,14 +238,24 @@ export function MedicationCameraModal({
           {/* Camera Preview */}
           <div className="relative bg-muted rounded-lg h-64 overflow-hidden">
             {stream ? (
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                className="w-full h-full object-cover"
-                data-testid="video-camera-preview"
-              />
+              <div className="relative w-full h-full">
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="w-full h-full object-cover"
+                  data-testid="video-camera-preview"
+                />
+                {!isVideoReady && (
+                  <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                    <div className="text-center text-white">
+                      <Camera className="h-8 w-8 mx-auto mb-2 animate-pulse" />
+                      <p className="text-sm">Camera loading...</p>
+                    </div>
+                  </div>
+                )}
+              </div>
             ) : (
               <div className="h-full flex items-center justify-center">
                 <div className="text-center">
@@ -265,12 +283,12 @@ export function MedicationCameraModal({
             </Button>
             <Button
               onClick={capturePhoto}
-              disabled={!stream || isProcessing}
+              disabled={!stream || !isVideoReady || isProcessing}
               className="flex-1 touch-target bg-secondary hover:bg-secondary/90 text-secondary-foreground py-3 text-base font-medium"
               data-testid="button-capture-photo"
             >
               <Camera className="h-4 w-4 mr-2" />
-              {isProcessing ? 'Processing...' : 'Capture'}
+              {isProcessing ? 'Processing...' : (!isVideoReady ? 'Camera Loading...' : 'Capture')}
             </Button>
           </div>
           
