@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Textarea } from '@/components/ui/textarea';
+import { VoiceInput } from '@/components/ui/voice-input';
 import { Heart, Users, CheckCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
@@ -199,15 +199,13 @@ export default function Onboarding() {
                   <Label htmlFor="householdCount" className="text-base font-medium">
                     How many households do you expect to manage initially?
                   </Label>
-                  <Input
+                  <VoiceInput
                     id="householdCount"
-                    type="number"
-                    min="1"
-                    max="20"
-                    value={data.householdCount}
-                    onChange={(e) => updateData({ householdCount: parseInt(e.target.value) || 1 })}
+                    value={data.householdCount.toString()}
+                    onChange={(value) => updateData({ householdCount: parseInt(value) || 1 })}
                     className="mt-2"
-                    placeholder="Number of households"
+                    placeholder="Number of households (e.g., 'three' or '3')"
+                    data-testid="input-householdCount"
                   />
                   <p className="text-sm text-gray-600 mt-1">
                     Each household can have up to 2 patients and costs $5.00/month
@@ -216,15 +214,16 @@ export default function Onboarding() {
               )}
 
               <div className="space-y-3">
-                <Label htmlFor="experience" className="text-base font-medium">
-                  Tell us about your experience with medication management (optional)
-                </Label>
-                <Textarea
+                <VoiceInput
                   id="experience"
+                  label="Tell us about your experience with medication management (optional)"
+                  showLabel={true}
                   value={data.experience}
-                  onChange={(e) => updateData({ experience: e.target.value })}
+                  onChange={(value) => updateData({ experience: value })}
                   placeholder="Any specific challenges, medications you manage, or what you hope to achieve with MedCare Assistant..."
+                  multiline={true}
                   rows={4}
+                  data-testid="input-experience"
                 />
               </div>
             </div>
@@ -262,25 +261,25 @@ export default function Onboarding() {
               </div>
 
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label htmlFor="firstName">First Name</Label>
-                    <Input
-                      id="firstName"
-                      value={data.firstName}
-                      onChange={(e) => updateData({ firstName: e.target.value })}
-                      placeholder="Your first name"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="lastName">Last Name</Label>
-                    <Input
-                      id="lastName"
-                      value={data.lastName}
-                      onChange={(e) => updateData({ lastName: e.target.value })}
-                      placeholder="Your last name"
-                    />
-                  </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <VoiceInput
+                    id="firstName"
+                    label="First Name"
+                    showLabel={true}
+                    value={data.firstName}
+                    onChange={(value) => updateData({ firstName: value })}
+                    placeholder="Your first name"
+                    data-testid="input-firstName"
+                  />
+                  <VoiceInput
+                    id="lastName"
+                    label="Last Name"
+                    showLabel={true}
+                    value={data.lastName}
+                    onChange={(value) => updateData({ lastName: value })}
+                    placeholder="Your last name"
+                    data-testid="input-lastName"
+                  />
                 </div>
               </div>
             </div>

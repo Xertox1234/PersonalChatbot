@@ -6,6 +6,38 @@ MedCare Assistant is a comprehensive senior medication management PWA (Progressi
 
 Preferred communication style: Simple, everyday language.
 
+## Senior-Friendly Design Guidelines
+
+The application follows strict senior-friendly design principles to ensure accessibility and ease of use:
+
+### Voice Input Integration
+- **Universal Voice Input**: Every text input field must include a microphone button allowing users to speak their input instead of typing
+- **Voice-First Approach**: Voice commands and speech-to-text should be the primary interaction method, with traditional input as backup
+- **Clear Voice Feedback**: Provide visual and audio confirmation when voice input is recognized and processed
+
+### Typography and Visual Design  
+- **Large Font Sizes**: Minimum 18px base font size with ability to scale larger
+- **High Contrast**: Strong color contrast ratios (minimum 4.5:1) for all text and UI elements
+- **Simple Language**: Use everyday words, avoid medical jargon, provide clear explanations
+- **Minimal UI Clutter**: Clean, uncluttered interfaces with plenty of whitespace
+
+### Touch and Interaction Design
+- **Large Touch Targets**: Minimum 48px touch targets for all interactive elements
+- **Simple Navigation**: Clear, linear navigation flows with prominent back/forward buttons
+- **Error Prevention**: Clear validation with helpful error messages in plain language
+- **Confirmation Patterns**: Triple confirmation for critical actions like taking medication
+
+### Accessibility Features
+- **Screen Reader Support**: Full ARIA labels and semantic HTML structure
+- **Keyboard Navigation**: Full keyboard accessibility for all functionality
+- **Motion Sensitivity**: Respect prefers-reduced-motion settings
+- **Loading States**: Clear loading indicators with progress feedback
+
+### Content Strategy
+- **Progressive Disclosure**: Show only essential information first, allow drilling down for details
+- **Contextual Help**: Always available help text and voice assistance
+- **Familiar Metaphors**: Use real-world metaphors and familiar language patterns
+
 # System Architecture
 
 ## Frontend Architecture
