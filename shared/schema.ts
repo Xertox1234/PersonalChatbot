@@ -201,6 +201,58 @@ export const billingHistory = pgTable("billing_history", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Tours table for voice-guided tour content
+export const tours = pgTable("tours", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name").notNull().unique(),
+  title: text("title").notNull(),
+  description: text("description"),
+  category: varchar("category").notNull(), // 'getting_started', 'medications', 'appointments', 'voice_commands'
+  targetRole: varchar("target_role").notNull().default('patient'), // 'patient', 'family_caregiver', 'professional_caregiver', 'all'
+  isActive: boolean("is_active").default(true),
+  estimatedDuration: integer("estimated_duration").default(300), // seconds
+  difficulty: varchar("difficulty").notNull().default('beginner'), // 'beginner', 'intermediate', 'advanced'
+  prerequisites: text("prerequisites").array().default(sql`'{}'::text[]`),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Tour steps for individual guided tour segments
+export const tourSteps = pgTable("tour_steps", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tourId: varchar("tour_id").references(() => tours.id).notNull(),
+  stepNumber: integer("step_number").notNull(),
+  title: text("title").notNull(),
+  spokenText: text("spoken_text").notNull(),
+  targetSelector: varchar("target_selector"), // CSS selector for element to highlight
+  highlightType: varchar("highlight_type").default('outline'), // 'outline', 'overlay', 'arrow', 'circle'
+  position: varchar("position").default('auto'), // 'top', 'bottom', 'left', 'right', 'auto'
+  waitForInteraction: boolean("wait_for_interaction").default(false),
+  requiredAction: varchar("required_action"), // 'click', 'input', 'scroll', 'voice'
+  voiceCommands: text("voice_commands").array().default(sql`'{}'::text[]`), // accepted voice commands for this step
+  pauseDuration: integer("pause_duration").default(3000), // milliseconds to pause after speaking
+  skipIfNotFound: boolean("skip_if_not_found").default(true),
+  metadata: jsonb("metadata").default('{}'),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// User tour progress tracking
+export const userTourProgress = pgTable("user_tour_progress", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  tourId: varchar("tour_id").references(() => tours.id).notNull(),
+  status: varchar("status").notNull().default('not_started'), // 'not_started', 'in_progress', 'completed', 'skipped'
+  currentStepNumber: integer("current_step_number").default(0),
+  completedSteps: integer("completed_steps").array().default(sql`'{}'::integer[]`),
+  skippedSteps: integer("skipped_steps").array().default(sql`'{}'::integer[]`),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  lastAccessedAt: timestamp("last_accessed_at").defaultNow(),
+  totalDuration: integer("total_duration").default(0), // seconds spent in tour
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Relations
 export const usersRelations = relations(users, ({ one, many }) => ({
   caregiverRelationships: many(careRelationships, { relationName: 'caregiver' }),
@@ -212,6 +264,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   aiChatSessions: many(aiChatSessions),
   subscription: one(subscriptions),
   householdMemberships: many(householdMembers),
+  tourProgress: many(userTourProgress),
 }));
 
 export const careRelationshipsRelations = relations(careRelationships, ({ one }) => ({
@@ -318,6 +371,29 @@ export const billingHistoryRelations = relations(billingHistory, ({ one }) => ({
   }),
 }));
 
+export const toursRelations = relations(tours, ({ many }) => ({
+  steps: many(tourSteps),
+  userProgress: many(userTourProgress),
+}));
+
+export const tourStepsRelations = relations(tourSteps, ({ one }) => ({
+  tour: one(tours, {
+    fields: [tourSteps.tourId],
+    references: [tours.id],
+  }),
+}));
+
+export const userTourProgressRelations = relations(userTourProgress, ({ one }) => ({
+  user: one(users, {
+    fields: [userTourProgress.userId],
+    references: [users.id],
+  }),
+  tour: one(tours, {
+    fields: [userTourProgress.tourId],
+    references: [tours.id],
+  }),
+}));
+
 // Insert schemas
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, updatedAt: true });
 export const upsertUserSchema = createInsertSchema(users).omit({ createdAt: true, updatedAt: true });
@@ -332,6 +408,9 @@ export const insertSubscriptionSchema = createInsertSchema(subscriptions).omit({
 export const insertHouseholdSchema = createInsertSchema(households).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertHouseholdMemberSchema = createInsertSchema(householdMembers).omit({ id: true, createdAt: true });
 export const insertBillingHistorySchema = createInsertSchema(billingHistory).omit({ id: true, createdAt: true });
+export const insertTourSchema = createInsertSchema(tours).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertTourStepSchema = createInsertSchema(tourSteps).omit({ id: true, createdAt: true });
+export const insertUserTourProgressSchema = createInsertSchema(userTourProgress).omit({ id: true, createdAt: true, updatedAt: true });
 
 // Types
 export type User = typeof users.$inferSelect;
@@ -359,3 +438,9 @@ export type HouseholdMember = typeof householdMembers.$inferSelect;
 export type InsertHouseholdMember = z.infer<typeof insertHouseholdMemberSchema>;
 export type BillingHistory = typeof billingHistory.$inferSelect;
 export type InsertBillingHistory = z.infer<typeof insertBillingHistorySchema>;
+export type Tour = typeof tours.$inferSelect;
+export type InsertTour = z.infer<typeof insertTourSchema>;
+export type TourStep = typeof tourSteps.$inferSelect;
+export type InsertTourStep = z.infer<typeof insertTourStepSchema>;
+export type UserTourProgress = typeof userTourProgress.$inferSelect;
+export type InsertUserTourProgress = z.infer<typeof insertUserTourProgressSchema>;

@@ -11,6 +11,9 @@ import {
   households,
   householdMembers,
   billingHistory,
+  tours,
+  tourSteps,
+  userTourProgress,
   type User,
   type UpsertUser,
   type CareRelationship,
@@ -35,6 +38,12 @@ import {
   type InsertHouseholdMember,
   type BillingHistory,
   type InsertBillingHistory,
+  type Tour,
+  type InsertTour,
+  type TourStep,
+  type InsertTourStep,
+  type UserTourProgress,
+  type InsertUserTourProgress,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, gte, lte } from "drizzle-orm";
@@ -87,6 +96,21 @@ export interface IStorage {
   addHouseholdMember(member: InsertHouseholdMember): Promise<HouseholdMember>;
   getHouseholdMembers(householdId: string): Promise<Array<HouseholdMember & { patient: User }>>;
   getPatientHouseholds(patientId: string): Promise<Array<HouseholdMember & { household: Household }>>;
+  
+  // Tour operations
+  createTour(tour: InsertTour): Promise<Tour>;
+  getTours(targetRole?: string): Promise<Array<Tour & { steps: TourStep[] }>>;
+  getTour(id: string): Promise<(Tour & { steps: TourStep[] }) | undefined>;
+  createTourStep(step: InsertTourStep): Promise<TourStep>;
+  getTourSteps(tourId: string): Promise<TourStep[]>;
+  updateTourStep(id: string, step: Partial<InsertTourStep>): Promise<TourStep>;
+  deleteTourStep(id: string): Promise<void>;
+  
+  // User tour progress operations
+  getUserTourProgress(userId: string, tourId?: string): Promise<UserTourProgress[]>;
+  createTourProgress(progress: InsertUserTourProgress): Promise<UserTourProgress>;
+  updateTourProgress(id: string, progress: Partial<InsertUserTourProgress>): Promise<UserTourProgress>;
+  completeTourStep(userId: string, tourId: string, stepNumber: number): Promise<UserTourProgress>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -401,6 +425,173 @@ export class DatabaseStorage implements IStorage {
         ...row.household_members,
         household: row.households
       })));
+  }
+
+  // Tour operations
+  async createTour(tour: InsertTour): Promise<Tour> {
+    const [result] = await db
+      .insert(tours)
+      .values(tour)
+      .returning();
+    return result;
+  }
+
+  async getTours(targetRole?: string): Promise<Array<Tour & { steps: TourStep[] }>> {
+    let tourQuery = db
+      .select()
+      .from(tours)
+      .where(eq(tours.isActive, true));
+
+    if (targetRole) {
+      tourQuery = db
+        .select()
+        .from(tours)
+        .where(and(
+          eq(tours.isActive, true),
+          eq(tours.targetRole, targetRole)
+        ));
+    }
+
+    const toursResult = await tourQuery.orderBy(asc(tours.category), asc(tours.title));
+    
+    const toursWithSteps = await Promise.all(
+      toursResult.map(async (tour) => {
+        const steps = await this.getTourSteps(tour.id);
+        return { ...tour, steps };
+      })
+    );
+
+    return toursWithSteps;
+  }
+
+  async getTour(id: string): Promise<(Tour & { steps: TourStep[] }) | undefined> {
+    const [tour] = await db
+      .select()
+      .from(tours)
+      .where(and(eq(tours.id, id), eq(tours.isActive, true)));
+    
+    if (!tour) return undefined;
+    
+    const steps = await this.getTourSteps(id);
+    return { ...tour, steps };
+  }
+
+  async createTourStep(step: InsertTourStep): Promise<TourStep> {
+    const [result] = await db
+      .insert(tourSteps)
+      .values(step)
+      .returning();
+    return result;
+  }
+
+  async getTourSteps(tourId: string): Promise<TourStep[]> {
+    return await db
+      .select()
+      .from(tourSteps)
+      .where(eq(tourSteps.tourId, tourId))
+      .orderBy(asc(tourSteps.stepNumber));
+  }
+
+  async updateTourStep(id: string, step: Partial<InsertTourStep>): Promise<TourStep> {
+    const [result] = await db
+      .update(tourSteps)
+      .set(step)
+      .where(eq(tourSteps.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteTourStep(id: string): Promise<void> {
+    await db
+      .delete(tourSteps)
+      .where(eq(tourSteps.id, id));
+  }
+
+  // User tour progress operations
+  async getUserTourProgress(userId: string, tourId?: string): Promise<UserTourProgress[]> {
+    let query = db
+      .select()
+      .from(userTourProgress)
+      .where(eq(userTourProgress.userId, userId));
+
+    if (tourId) {
+      query = db
+        .select()
+        .from(userTourProgress)
+        .where(and(
+          eq(userTourProgress.userId, userId),
+          eq(userTourProgress.tourId, tourId)
+        ));
+    }
+
+    return await query.orderBy(desc(userTourProgress.lastAccessedAt));
+  }
+
+  async createTourProgress(progress: InsertUserTourProgress): Promise<UserTourProgress> {
+    const [result] = await db
+      .insert(userTourProgress)
+      .values(progress)
+      .returning();
+    return result;
+  }
+
+  async updateTourProgress(id: string, progress: Partial<InsertUserTourProgress>): Promise<UserTourProgress> {
+    const [result] = await db
+      .update(userTourProgress)
+      .set({ ...progress, updatedAt: new Date() })
+      .where(eq(userTourProgress.id, id))
+      .returning();
+    return result;
+  }
+
+  async completeTourStep(userId: string, tourId: string, stepNumber: number): Promise<UserTourProgress> {
+    // First, get or create tour progress
+    const [existingProgress] = await db
+      .select()
+      .from(userTourProgress)
+      .where(and(
+        eq(userTourProgress.userId, userId),
+        eq(userTourProgress.tourId, tourId)
+      ));
+
+    if (existingProgress) {
+      // Update existing progress
+      const completedSteps = [...(existingProgress.completedSteps || [])];
+      if (!completedSteps.includes(stepNumber)) {
+        completedSteps.push(stepNumber);
+      }
+
+      const [result] = await db
+        .update(userTourProgress)
+        .set({
+          completedSteps,
+          currentStepNumber: stepNumber + 1,
+          lastAccessedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(userTourProgress.id, existingProgress.id))
+        .returning();
+      
+      return result;
+    } else {
+      // Create new progress
+      const newProgress: InsertUserTourProgress = {
+        userId,
+        tourId,
+        status: 'in_progress',
+        currentStepNumber: stepNumber + 1,
+        completedSteps: [stepNumber],
+        startedAt: new Date(),
+        lastAccessedAt: new Date(),
+      };
+
+      const [result] = await db
+        .insert(userTourProgress)
+        .values(newProgress)
+        .returning();
+      
+      return result;
+    }
   }
 }
 

@@ -5,6 +5,7 @@ import { setupAuth, isAuthenticated } from "./replitAuth";
 import { claudeService } from "./services/claude";
 import { ocrService } from "./services/ocr";
 import { voiceService } from "./services/voice";
+import { tourService } from "./services/tour";
 import { insertMedicationSchema, insertAppointmentSchema, insertMedicationLogSchema } from "@shared/schema";
 import { z } from "zod";
 
@@ -239,6 +240,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       const analysisText = response.choices[0].message.content;
+      if (!analysisText) {
+        throw new Error('No analysis response received');
+      }
       const analysis = JSON.parse(analysisText);
       
       res.json({
@@ -301,6 +305,133 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error converting speech to text:", error);
       res.status(500).json({ message: "Failed to convert speech to text" });
+    }
+  });
+
+  // Tour routes
+  app.get('/api/tours', isAuthenticated, async (req: any, res) => {
+    try {
+      const user = await storage.getUser(req.user.claims.sub);
+      const userRole = user?.role || 'patient';
+      const tours = await tourService.getAvailableTours(userRole);
+      res.json(tours);
+    } catch (error) {
+      console.error("Error fetching tours:", error);
+      res.status(500).json({ message: "Failed to fetch tours" });
+    }
+  });
+
+  app.get('/api/tours/:tourId', isAuthenticated, async (req: any, res) => {
+    try {
+      const { tourId } = req.params;
+      const tour = await storage.getTour(tourId);
+      if (!tour) {
+        return res.status(404).json({ message: 'Tour not found' });
+      }
+      res.json(tour);
+    } catch (error) {
+      console.error("Error fetching tour:", error);
+      res.status(500).json({ message: "Failed to fetch tour" });
+    }
+  });
+
+  app.post('/api/tours/:tourId/start', isAuthenticated, async (req: any, res) => {
+    try {
+      const { tourId } = req.params;
+      const userId = req.user.claims.sub;
+      
+      const progress = await tourService.startTour(userId, tourId);
+      const currentStep = await tourService.getCurrentStep(userId, tourId);
+      
+      res.json({ progress, currentStep });
+    } catch (error) {
+      console.error("Error starting tour:", error);
+      res.status(500).json({ message: "Failed to start tour" });
+    }
+  });
+
+  app.get('/api/tours/:tourId/current', isAuthenticated, async (req: any, res) => {
+    try {
+      const { tourId } = req.params;
+      const userId = req.user.claims.sub;
+      
+      const currentStep = await tourService.getCurrentStep(userId, tourId);
+      res.json(currentStep);
+    } catch (error) {
+      console.error("Error fetching current step:", error);
+      res.status(500).json({ message: "Failed to fetch current step" });
+    }
+  });
+
+  app.post('/api/tours/:tourId/navigate', isAuthenticated, async (req: any, res) => {
+    try {
+      const { tourId } = req.params;
+      const { action, currentStepNumber } = req.body;
+      const userId = req.user.claims.sub;
+      
+      if (!action) {
+        return res.status(400).json({ message: 'Action required' });
+      }
+
+      const command = { action, currentStepNumber: currentStepNumber || 0 };
+      const result = await tourService.navigateTour(userId, tourId, command);
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Error navigating tour:", error);
+      res.status(500).json({ message: "Failed to navigate tour" });
+    }
+  });
+
+  app.post('/api/tours/:tourId/voice-command', isAuthenticated, async (req: any, res) => {
+    try {
+      const { tourId } = req.params;
+      const { transcript } = req.body;
+      const userId = req.user.claims.sub;
+      
+      if (!transcript) {
+        return res.status(400).json({ message: 'Voice transcript required' });
+      }
+
+      const command = tourService.parseVoiceCommand(transcript);
+      if (!command) {
+        return res.status(400).json({ message: 'Voice command not recognized' });
+      }
+
+      const result = await tourService.navigateTour(userId, tourId, command);
+      res.json(result);
+    } catch (error) {
+      console.error("Error processing tour voice command:", error);
+      res.status(500).json({ message: "Failed to process tour voice command" });
+    }
+  });
+
+  app.post('/api/tours/:tourId/complete-step', isAuthenticated, async (req: any, res) => {
+    try {
+      const { tourId } = req.params;
+      const { stepNumber } = req.body;
+      const userId = req.user.claims.sub;
+      
+      if (typeof stepNumber !== 'number') {
+        return res.status(400).json({ message: 'Step number required' });
+      }
+
+      const progress = await tourService.completeStep(userId, tourId, stepNumber);
+      res.json(progress);
+    } catch (error) {
+      console.error("Error completing tour step:", error);
+      res.status(500).json({ message: "Failed to complete tour step" });
+    }
+  });
+
+  app.get('/api/tours/progress/summary', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const summary = await tourService.getUserTourSummary(userId);
+      res.json(summary);
+    } catch (error) {
+      console.error("Error fetching tour progress summary:", error);
+      res.status(500).json({ message: "Failed to fetch tour progress summary" });
     }
   });
 

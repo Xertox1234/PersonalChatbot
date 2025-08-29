@@ -15,6 +15,7 @@ import { VoiceConfirmationModal } from '@/components/VoiceConfirmationModal';
 import { MedicationCameraModal } from '@/components/MedicationCameraModal';
 import { ScheduleAppointmentModal } from '@/components/ScheduleAppointmentModal';
 import { AIAssistant } from '@/components/AIAssistant';
+import { ToursPage } from '@/components/ToursPage';
 import { 
   Heart, 
   Phone, 
@@ -29,7 +30,8 @@ import {
   MapPin,
   RefreshCw,
   ExternalLink,
-  AlertTriangle
+  AlertTriangle,
+  HelpCircle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -42,6 +44,7 @@ export default function Home() {
   const [showVoiceModal, setShowVoiceModal] = useState(false);
   const [showCameraModal, setShowCameraModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [showToursPage, setShowToursPage] = useState(false);
   const [voiceCommand, setVoiceCommand] = useState<string>('');
 
   const { 
@@ -230,6 +233,17 @@ export default function Home() {
             
             <div className="flex items-center space-x-4">
               <VoiceInterface onCommand={handleVoiceCommand} />
+              
+              <Button
+                onClick={() => setShowToursPage(true)}
+                variant="ghost"
+                size="sm"
+                className="touch-target text-muted-foreground hover:text-foreground"
+                data-testid="button-help-tours"
+              >
+                <HelpCircle className="h-5 w-5" />
+                <span className="ml-2 hidden sm:inline">Help & Tours</span>
+              </Button>
               
               <div className="flex items-center space-x-2">
                 <Avatar className="w-10 h-10">
@@ -738,6 +752,32 @@ export default function Home() {
         onClose={() => setShowScheduleModal(false)}
         patientId={selectedPatientId}
       />
+
+      {/* Tours Page Modal */}
+      {showToursPage && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-6xl bg-background rounded-lg shadow-xl my-8">
+            <div className="sticky top-0 bg-background border-b p-4 rounded-t-lg">
+              <div className="flex items-center justify-between">
+                <h2 className="text-2xl font-bold text-foreground">Guided Voice Tours</h2>
+                <Button
+                  onClick={() => setShowToursPage(false)}
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground hover:text-foreground"
+                  data-testid="button-close-tours"
+                >
+                  <ExternalLink className="h-4 w-4 mr-2" />
+                  Close
+                </Button>
+              </div>
+            </div>
+            <div className="max-h-[80vh] overflow-y-auto">
+              <ToursPage />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
