@@ -1,0 +1,299 @@
+import {
+  users,
+  careRelationships,
+  medications,
+  medicationLogs,
+  appointments,
+  voiceCommands,
+  aiChatSessions,
+  aiChatMessages,
+  type User,
+  type UpsertUser,
+  type CareRelationship,
+  type InsertCareRelationship,
+  type Medication,
+  type InsertMedication,
+  type MedicationLog,
+  type InsertMedicationLog,
+  type Appointment,
+  type InsertAppointment,
+  type VoiceCommand,
+  type InsertVoiceCommand,
+  type AiChatSession,
+  type InsertAiChatSession,
+  type AiChatMessage,
+  type InsertAiChatMessage,
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, and, desc, asc, gte, lte } from "drizzle-orm";
+
+export interface IStorage {
+  // User operations (required for Replit Auth)
+  getUser(id: string): Promise<User | undefined>;
+  upsertUser(user: UpsertUser): Promise<User>;
+  
+  // Care relationship operations
+  createCareRelationship(relationship: InsertCareRelationship): Promise<CareRelationship>;
+  getCareRelationships(caregiverId: string): Promise<Array<CareRelationship & { patient: User }>>;
+  getPatientCaregivers(patientId: string): Promise<Array<CareRelationship & { caregiver: User }>>;
+  
+  // Medication operations
+  createMedication(medication: InsertMedication): Promise<Medication>;
+  getPatientMedications(patientId: string): Promise<Medication[]>;
+  updateMedication(id: string, medication: Partial<InsertMedication>): Promise<Medication>;
+  deleteMedication(id: string): Promise<void>;
+  
+  // Medication log operations
+  createMedicationLog(log: InsertMedicationLog): Promise<MedicationLog>;
+  getPatientMedicationLogs(patientId: string, date?: Date): Promise<Array<MedicationLog & { medication: Medication }>>;
+  updateMedicationLog(id: string, log: Partial<InsertMedicationLog>): Promise<MedicationLog>;
+  
+  // Appointment operations
+  createAppointment(appointment: InsertAppointment): Promise<Appointment>;
+  getPatientAppointments(patientId: string): Promise<Appointment[]>;
+  updateAppointment(id: string, appointment: Partial<InsertAppointment>): Promise<Appointment>;
+  deleteAppointment(id: string): Promise<void>;
+  
+  // Voice command operations
+  createVoiceCommand(command: InsertVoiceCommand): Promise<VoiceCommand>;
+  getUserVoiceCommands(userId: string): Promise<VoiceCommand[]>;
+  
+  // AI chat operations
+  createChatSession(session: InsertAiChatSession): Promise<AiChatSession>;
+  getChatSession(id: string): Promise<AiChatSession | undefined>;
+  createChatMessage(message: InsertAiChatMessage): Promise<AiChatMessage>;
+  getSessionMessages(sessionId: string): Promise<AiChatMessage[]>;
+}
+
+export class DatabaseStorage implements IStorage {
+  // User operations
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
+  }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
+  }
+
+  // Care relationship operations
+  async createCareRelationship(relationship: InsertCareRelationship): Promise<CareRelationship> {
+    const [result] = await db
+      .insert(careRelationships)
+      .values(relationship)
+      .returning();
+    return result;
+  }
+
+  async getCareRelationships(caregiverId: string): Promise<Array<CareRelationship & { patient: User }>> {
+    return await db
+      .select()
+      .from(careRelationships)
+      .innerJoin(users, eq(careRelationships.patientId, users.id))
+      .where(and(
+        eq(careRelationships.caregiverId, caregiverId),
+        eq(careRelationships.isActive, true)
+      ))
+      .then(results => results.map(row => ({
+        ...row.care_relationships,
+        patient: row.users
+      })));
+  }
+
+  async getPatientCaregivers(patientId: string): Promise<Array<CareRelationship & { caregiver: User }>> {
+    return await db
+      .select()
+      .from(careRelationships)
+      .innerJoin(users, eq(careRelationships.caregiverId, users.id))
+      .where(and(
+        eq(careRelationships.patientId, patientId),
+        eq(careRelationships.isActive, true)
+      ))
+      .then(results => results.map(row => ({
+        ...row.care_relationships,
+        caregiver: row.users
+      })));
+  }
+
+  // Medication operations
+  async createMedication(medication: InsertMedication): Promise<Medication> {
+    const [result] = await db
+      .insert(medications)
+      .values(medication)
+      .returning();
+    return result;
+  }
+
+  async getPatientMedications(patientId: string): Promise<Medication[]> {
+    return await db
+      .select()
+      .from(medications)
+      .where(and(
+        eq(medications.patientId, patientId),
+        eq(medications.isActive, true)
+      ))
+      .orderBy(asc(medications.name));
+  }
+
+  async updateMedication(id: string, medication: Partial<InsertMedication>): Promise<Medication> {
+    const [result] = await db
+      .update(medications)
+      .set({ ...medication, updatedAt: new Date() })
+      .where(eq(medications.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteMedication(id: string): Promise<void> {
+    await db
+      .update(medications)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(medications.id, id));
+  }
+
+  // Medication log operations
+  async createMedicationLog(log: InsertMedicationLog): Promise<MedicationLog> {
+    const [result] = await db
+      .insert(medicationLogs)
+      .values(log)
+      .returning();
+    return result;
+  }
+
+  async getPatientMedicationLogs(patientId: string, date?: Date): Promise<Array<MedicationLog & { medication: Medication }>> {
+    let query = db
+      .select()
+      .from(medicationLogs)
+      .innerJoin(medications, eq(medicationLogs.medicationId, medications.id))
+      .where(eq(medicationLogs.patientId, patientId));
+
+    if (date) {
+      const startOfDay = new Date(date);
+      startOfDay.setHours(0, 0, 0, 0);
+      const endOfDay = new Date(date);
+      endOfDay.setHours(23, 59, 59, 999);
+      
+      query = db
+        .select()
+        .from(medicationLogs)
+        .innerJoin(medications, eq(medicationLogs.medicationId, medications.id))
+        .where(and(
+          eq(medicationLogs.patientId, patientId),
+          gte(medicationLogs.scheduledTime, startOfDay),
+          lte(medicationLogs.scheduledTime, endOfDay)
+        ));
+    }
+
+    return await query
+      .orderBy(asc(medicationLogs.scheduledTime))
+      .then(results => results.map(row => ({
+        ...row.medication_logs,
+        medication: row.medications
+      })));
+  }
+
+  async updateMedicationLog(id: string, log: Partial<InsertMedicationLog>): Promise<MedicationLog> {
+    const [result] = await db
+      .update(medicationLogs)
+      .set(log)
+      .where(eq(medicationLogs.id, id))
+      .returning();
+    return result;
+  }
+
+  // Appointment operations
+  async createAppointment(appointment: InsertAppointment): Promise<Appointment> {
+    const [result] = await db
+      .insert(appointments)
+      .values(appointment)
+      .returning();
+    return result;
+  }
+
+  async getPatientAppointments(patientId: string): Promise<Appointment[]> {
+    return await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.patientId, patientId))
+      .orderBy(asc(appointments.appointmentDate));
+  }
+
+  async updateAppointment(id: string, appointment: Partial<InsertAppointment>): Promise<Appointment> {
+    const [result] = await db
+      .update(appointments)
+      .set({ ...appointment, updatedAt: new Date() })
+      .where(eq(appointments.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteAppointment(id: string): Promise<void> {
+    await db
+      .delete(appointments)
+      .where(eq(appointments.id, id));
+  }
+
+  // Voice command operations
+  async createVoiceCommand(command: InsertVoiceCommand): Promise<VoiceCommand> {
+    const [result] = await db
+      .insert(voiceCommands)
+      .values(command)
+      .returning();
+    return result;
+  }
+
+  async getUserVoiceCommands(userId: string): Promise<VoiceCommand[]> {
+    return await db
+      .select()
+      .from(voiceCommands)
+      .where(eq(voiceCommands.userId, userId))
+      .orderBy(desc(voiceCommands.createdAt))
+      .limit(50);
+  }
+
+  // AI chat operations
+  async createChatSession(session: InsertAiChatSession): Promise<AiChatSession> {
+    const [result] = await db
+      .insert(aiChatSessions)
+      .values(session)
+      .returning();
+    return result;
+  }
+
+  async getChatSession(id: string): Promise<AiChatSession | undefined> {
+    const [session] = await db
+      .select()
+      .from(aiChatSessions)
+      .where(eq(aiChatSessions.id, id));
+    return session;
+  }
+
+  async createChatMessage(message: InsertAiChatMessage): Promise<AiChatMessage> {
+    const [result] = await db
+      .insert(aiChatMessages)
+      .values(message)
+      .returning();
+    return result;
+  }
+
+  async getSessionMessages(sessionId: string): Promise<AiChatMessage[]> {
+    return await db
+      .select()
+      .from(aiChatMessages)
+      .where(eq(aiChatMessages.sessionId, sessionId))
+      .orderBy(asc(aiChatMessages.timestamp));
+  }
+}
+
+export const storage = new DatabaseStorage();

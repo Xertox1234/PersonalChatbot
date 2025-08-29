@@ -1,0 +1,257 @@
+import { sql } from 'drizzle-orm';
+import { relations } from 'drizzle-orm';
+import {
+  index,
+  jsonb,
+  pgTable,
+  timestamp,
+  varchar,
+  text,
+  integer,
+  boolean,
+  time,
+  date,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod";
+
+// Session storage table for auth
+export const sessions = pgTable(
+  "sessions",
+  {
+    sid: varchar("sid").primaryKey(),
+    sess: jsonb("sess").notNull(),
+    expire: timestamp("expire").notNull(),
+  },
+  (table) => [index("IDX_session_expire").on(table.expire)],
+);
+
+// Users table for authentication
+export const users = pgTable("users", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: varchar("email").unique(),
+  firstName: varchar("first_name"),
+  lastName: varchar("last_name"),
+  profileImageUrl: varchar("profile_image_url"),
+  role: varchar("role").notNull().default('patient'), // 'patient', 'family_caregiver', 'professional_caregiver'
+  phoneNumber: varchar("phone_number"),
+  dateOfBirth: date("date_of_birth"),
+  emergencyContact: varchar("emergency_contact"),
+  emergencyPhone: varchar("emergency_phone"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Care relationships for multi-patient management
+export const careRelationships = pgTable("care_relationships", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  caregiverId: varchar("caregiver_id").references(() => users.id).notNull(),
+  patientId: varchar("patient_id").references(() => users.id).notNull(),
+  relationshipType: varchar("relationship_type").notNull(), // 'family', 'professional'
+  permissions: jsonb("permissions").notNull().default('{}'),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Medications table
+export const medications = pgTable("medications", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  patientId: varchar("patient_id").references(() => users.id).notNull(),
+  name: text("name").notNull(),
+  genericName: text("generic_name"),
+  dosage: text("dosage").notNull(),
+  strength: text("strength"),
+  form: text("form"), // 'tablet', 'capsule', 'liquid', 'injection'
+  color: text("color"),
+  shape: text("shape"),
+  instructions: text("instructions"),
+  prescribedBy: text("prescribed_by"),
+  pharmacy: text("pharmacy"),
+  scheduleTimes: text("schedule_times").array(), // Array of time strings
+  frequency: text("frequency"), // 'daily', 'twice_daily', 'weekly', etc.
+  refillsRemaining: integer("refills_remaining").default(0),
+  nextRefillDue: date("next_refill_due"),
+  isActive: boolean("is_active").default(true),
+  imageUrl: text("image_url"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Medication logs for tracking adherence
+export const medicationLogs = pgTable("medication_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  medicationId: varchar("medication_id").references(() => medications.id).notNull(),
+  patientId: varchar("patient_id").references(() => users.id).notNull(),
+  scheduledTime: timestamp("scheduled_time").notNull(),
+  takenAt: timestamp("taken_at"),
+  status: varchar("status").notNull().default('scheduled'), // 'scheduled', 'taken', 'missed', 'skipped'
+  confirmationMethod: varchar("confirmation_method"), // 'voice', 'manual', 'caregiver'
+  confirmedBy: varchar("confirmed_by").references(() => users.id),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Appointments table
+export const appointments = pgTable("appointments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  patientId: varchar("patient_id").references(() => users.id).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  providerName: text("provider_name"),
+  providerType: text("provider_type"),
+  appointmentDate: timestamp("appointment_date").notNull(),
+  duration: integer("duration").default(60), // minutes
+  location: text("location"),
+  phoneNumber: varchar("phone_number"),
+  status: varchar("status").notNull().default('scheduled'), // 'scheduled', 'completed', 'cancelled', 'no_show'
+  reminderSent: boolean("reminder_sent").default(false),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Voice commands log
+export const voiceCommands = pgTable("voice_commands", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  command: text("command").notNull(),
+  intent: varchar("intent"), // 'take_medication', 'schedule_appointment', 'check_status'
+  confidence: integer("confidence"), // 0-100
+  processed: boolean("processed").default(false),
+  result: jsonb("result"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// AI chat sessions
+export const aiChatSessions = pgTable("ai_chat_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  patientId: varchar("patient_id").references(() => users.id),
+  sessionType: varchar("session_type").notNull().default('general'), // 'medication_help', 'general', 'emergency'
+  isActive: boolean("is_active").default(true),
+  startedAt: timestamp("started_at").defaultNow(),
+  endedAt: timestamp("ended_at"),
+});
+
+// AI chat messages
+export const aiChatMessages = pgTable("ai_chat_messages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sessionId: varchar("session_id").references(() => aiChatSessions.id).notNull(),
+  role: varchar("role").notNull(), // 'user', 'assistant'
+  content: text("content").notNull(),
+  messageType: varchar("message_type").default('text'), // 'text', 'voice', 'image'
+  metadata: jsonb("metadata"),
+  timestamp: timestamp("timestamp").defaultNow(),
+});
+
+// Relations
+export const usersRelations = relations(users, ({ many }) => ({
+  caregiverRelationships: many(careRelationships, { relationName: 'caregiver' }),
+  patientRelationships: many(careRelationships, { relationName: 'patient' }),
+  medications: many(medications),
+  medicationLogs: many(medicationLogs),
+  appointments: many(appointments),
+  voiceCommands: many(voiceCommands),
+  aiChatSessions: many(aiChatSessions),
+}));
+
+export const careRelationshipsRelations = relations(careRelationships, ({ one }) => ({
+  caregiver: one(users, {
+    fields: [careRelationships.caregiverId],
+    references: [users.id],
+    relationName: 'caregiver',
+  }),
+  patient: one(users, {
+    fields: [careRelationships.patientId],
+    references: [users.id],
+    relationName: 'patient',
+  }),
+}));
+
+export const medicationsRelations = relations(medications, ({ one, many }) => ({
+  patient: one(users, {
+    fields: [medications.patientId],
+    references: [users.id],
+  }),
+  logs: many(medicationLogs),
+}));
+
+export const medicationLogsRelations = relations(medicationLogs, ({ one }) => ({
+  medication: one(medications, {
+    fields: [medicationLogs.medicationId],
+    references: [medications.id],
+  }),
+  patient: one(users, {
+    fields: [medicationLogs.patientId],
+    references: [users.id],
+  }),
+  confirmedBy: one(users, {
+    fields: [medicationLogs.confirmedBy],
+    references: [users.id],
+  }),
+}));
+
+export const appointmentsRelations = relations(appointments, ({ one }) => ({
+  patient: one(users, {
+    fields: [appointments.patientId],
+    references: [users.id],
+  }),
+}));
+
+export const voiceCommandsRelations = relations(voiceCommands, ({ one }) => ({
+  user: one(users, {
+    fields: [voiceCommands.userId],
+    references: [users.id],
+  }),
+}));
+
+export const aiChatSessionsRelations = relations(aiChatSessions, ({ one, many }) => ({
+  user: one(users, {
+    fields: [aiChatSessions.userId],
+    references: [users.id],
+  }),
+  patient: one(users, {
+    fields: [aiChatSessions.patientId],
+    references: [users.id],
+  }),
+  messages: many(aiChatMessages),
+}));
+
+export const aiChatMessagesRelations = relations(aiChatMessages, ({ one }) => ({
+  session: one(aiChatSessions, {
+    fields: [aiChatMessages.sessionId],
+    references: [aiChatSessions.id],
+  }),
+}));
+
+// Insert schemas
+export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, updatedAt: true });
+export const upsertUserSchema = createInsertSchema(users).omit({ createdAt: true, updatedAt: true });
+export const insertCareRelationshipSchema = createInsertSchema(careRelationships).omit({ id: true, createdAt: true });
+export const insertMedicationSchema = createInsertSchema(medications).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertMedicationLogSchema = createInsertSchema(medicationLogs).omit({ id: true, createdAt: true });
+export const insertAppointmentSchema = createInsertSchema(appointments).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertVoiceCommandSchema = createInsertSchema(voiceCommands).omit({ id: true, createdAt: true });
+export const insertAiChatSessionSchema = createInsertSchema(aiChatSessions).omit({ id: true, startedAt: true });
+export const insertAiChatMessageSchema = createInsertSchema(aiChatMessages).omit({ id: true, timestamp: true });
+
+// Types
+export type User = typeof users.$inferSelect;
+export type UpsertUser = z.infer<typeof upsertUserSchema>;
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type CareRelationship = typeof careRelationships.$inferSelect;
+export type InsertCareRelationship = z.infer<typeof insertCareRelationshipSchema>;
+export type Medication = typeof medications.$inferSelect;
+export type InsertMedication = z.infer<typeof insertMedicationSchema>;
+export type MedicationLog = typeof medicationLogs.$inferSelect;
+export type InsertMedicationLog = z.infer<typeof insertMedicationLogSchema>;
+export type Appointment = typeof appointments.$inferSelect;
+export type InsertAppointment = z.infer<typeof insertAppointmentSchema>;
+export type VoiceCommand = typeof voiceCommands.$inferSelect;
+export type InsertVoiceCommand = z.infer<typeof insertVoiceCommandSchema>;
+export type AiChatSession = typeof aiChatSessions.$inferSelect;
+export type InsertAiChatSession = z.infer<typeof insertAiChatSessionSchema>;
+export type AiChatMessage = typeof aiChatMessages.$inferSelect;
+export type InsertAiChatMessage = z.infer<typeof insertAiChatMessageSchema>;

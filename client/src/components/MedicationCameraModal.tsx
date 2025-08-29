@@ -1,0 +1,220 @@
+import { useState, useRef, useCallback } from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
+import { Camera, X, Mic } from 'lucide-react';
+import { VoiceInterface } from './VoiceInterface';
+
+interface MedicationCameraModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onMedicationDetected: (medicationData: any) => void;
+  patientId: string;
+}
+
+export function MedicationCameraModal({ 
+  isOpen, 
+  onClose, 
+  onMedicationDetected,
+  patientId 
+}: MedicationCameraModalProps) {
+  const { toast } = useToast();
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  const startCamera = useCallback(async () => {
+    try {
+      const mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { 
+          facingMode: 'environment', // Use back camera on mobile
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
+        }
+      });
+      
+      setStream(mediaStream);
+      if (videoRef.current) {
+        videoRef.current.srcObject = mediaStream;
+      }
+    } catch (error) {
+      console.error('Error accessing camera:', error);
+      toast({
+        title: "Camera Access Error",
+        description: "Unable to access camera. Please check permissions.",
+        variant: "destructive",
+      });
+    }
+  }, [toast]);
+
+  const stopCamera = useCallback(() => {
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      setStream(null);
+    }
+  }, [stream]);
+
+  const capturePhoto = useCallback(async () => {
+    if (!videoRef.current || !canvasRef.current) return;
+
+    setIsProcessing(true);
+    try {
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      const ctx = canvas.getContext('2d');
+      
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      
+      ctx?.drawImage(video, 0, 0);
+      
+      const imageBase64 = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+      
+      // Send to OCR and AI analysis
+      const response = await fetch('/api/ocr/analyze-medication', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ imageBase64 }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to analyze medication photo');
+      }
+
+      const result = await response.json();
+      
+      if (result.medicationAnalysis.confidence < 0.5) {
+        toast({
+          title: "Low Confidence Detection",
+          description: "Please try taking a clearer photo or enter medication details manually.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Pass detected medication data to parent
+      onMedicationDetected({
+        ...result.medicationAnalysis,
+        patientId,
+        imageUrl: canvas.toDataURL('image/jpeg', 0.8),
+      });
+      
+      toast({
+        title: "Medication Detected",
+        description: `Found: ${result.medicationAnalysis.name}`,
+      });
+      
+      onClose();
+    } catch (error) {
+      console.error('Error capturing medication photo:', error);
+      toast({
+        title: "Photo Capture Error",
+        description: "Failed to analyze medication photo. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsProcessing(false);
+    }
+  }, [toast, onMedicationDetected, patientId, onClose]);
+
+  const handleVoiceCommand = (command: string) => {
+    // Process voice description of medication
+    toast({
+      title: "Voice Description Received",
+      description: `"${command}" - Processing medication details...`,
+    });
+    
+    // In a real implementation, this would process the voice description
+    // and extract medication information using Claude AI
+  };
+
+  // Start camera when modal opens
+  useState(() => {
+    if (isOpen && !stream) {
+      startCamera();
+    }
+    if (!isOpen && stream) {
+      stopCamera();
+    }
+  });
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-lg" data-testid="modal-medication-camera">
+        <DialogHeader>
+          <DialogTitle>
+            <div className="text-center">
+              <h3 className="text-xl font-semibold text-foreground mb-2">Add Medication</h3>
+              <p className="text-base text-muted-foreground font-normal">
+                Take a photo of the medication bottle or package
+              </p>
+            </div>
+          </DialogTitle>
+        </DialogHeader>
+        
+        <div className="space-y-4">
+          {/* Camera Preview */}
+          <div className="relative bg-muted rounded-lg h-64 overflow-hidden">
+            {stream ? (
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-cover"
+                data-testid="video-camera-preview"
+              />
+            ) : (
+              <div className="h-full flex items-center justify-center">
+                <div className="text-center">
+                  <Camera className="h-12 w-12 text-muted-foreground mx-auto mb-2" />
+                  <p className="text-base text-muted-foreground">Starting camera...</p>
+                </div>
+              </div>
+            )}
+            
+            <canvas
+              ref={canvasRef}
+              className="hidden"
+            />
+          </div>
+          
+          {/* Action Buttons */}
+          <div className="flex space-x-3">
+            <Button
+              onClick={onClose}
+              variant="outline"
+              className="flex-1 touch-target py-3 text-base font-medium"
+              data-testid="button-close-camera"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={capturePhoto}
+              disabled={!stream || isProcessing}
+              className="flex-1 touch-target bg-secondary hover:bg-secondary/90 text-secondary-foreground py-3 text-base font-medium"
+              data-testid="button-capture-photo"
+            >
+              <Camera className="h-4 w-4 mr-2" />
+              {isProcessing ? 'Processing...' : 'Capture'}
+            </Button>
+          </div>
+          
+          {/* Voice Alternative */}
+          <div className="pt-4 border-t border-border">
+            <p className="text-sm text-muted-foreground text-center mb-2">
+              Or describe the medication with voice:
+            </p>
+            <VoiceInterface
+              onCommand={handleVoiceCommand}
+              className="justify-center"
+            />
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

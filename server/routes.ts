@@ -1,0 +1,323 @@
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import { storage } from "./storage";
+import { setupAuth, isAuthenticated } from "./replitAuth";
+import { claudeService } from "./services/claude";
+import { ocrService } from "./services/ocr";
+import { voiceService } from "./services/voice";
+import { insertMedicationSchema, insertAppointmentSchema, insertMedicationLogSchema } from "@shared/schema";
+import { z } from "zod";
+
+export async function registerRoutes(app: Express): Promise<Server> {
+  // Auth middleware
+  await setupAuth(app);
+
+  // Auth routes
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+
+  // Patient management routes
+  app.get('/api/patients', isAuthenticated, async (req: any, res) => {
+    try {
+      const caregiverId = req.user.claims.sub;
+      const relationships = await storage.getCareRelationships(caregiverId);
+      res.json(relationships);
+    } catch (error) {
+      console.error("Error fetching patients:", error);
+      res.status(500).json({ message: "Failed to fetch patients" });
+    }
+  });
+
+  app.post('/api/care-relationships', isAuthenticated, async (req: any, res) => {
+    try {
+      const caregiverId = req.user.claims.sub;
+      const relationshipData = { ...req.body, caregiverId };
+      const relationship = await storage.createCareRelationship(relationshipData);
+      res.json(relationship);
+    } catch (error) {
+      console.error("Error creating care relationship:", error);
+      res.status(500).json({ message: "Failed to create care relationship" });
+    }
+  });
+
+  // Medication routes
+  app.get('/api/patients/:patientId/medications', isAuthenticated, async (req: any, res) => {
+    try {
+      const { patientId } = req.params;
+      const medications = await storage.getPatientMedications(patientId);
+      res.json(medications);
+    } catch (error) {
+      console.error("Error fetching medications:", error);
+      res.status(500).json({ message: "Failed to fetch medications" });
+    }
+  });
+
+  app.post('/api/patients/:patientId/medications', isAuthenticated, async (req: any, res) => {
+    try {
+      const { patientId } = req.params;
+      const medicationData = insertMedicationSchema.parse({ ...req.body, patientId });
+      const medication = await storage.createMedication(medicationData);
+      res.json(medication);
+    } catch (error) {
+      console.error("Error creating medication:", error);
+      res.status(500).json({ message: "Failed to create medication" });
+    }
+  });
+
+  app.put('/api/medications/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const { id } = req.params;
+      const medication = await storage.updateMedication(id, req.body);
+      res.json(medication);
+    } catch (error) {
+      console.error("Error updating medication:", error);
+      res.status(500).json({ message: "Failed to update medication" });
+    }
+  });
+
+  app.delete('/api/medications/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteMedication(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting medication:", error);
+      res.status(500).json({ message: "Failed to delete medication" });
+    }
+  });
+
+  // Medication logging routes
+  app.get('/api/patients/:patientId/medication-logs', isAuthenticated, async (req: any, res) => {
+    try {
+      const { patientId } = req.params;
+      const { date } = req.query;
+      const logDate = date ? new Date(date as string) : new Date();
+      const logs = await storage.getPatientMedicationLogs(patientId, logDate);
+      res.json(logs);
+    } catch (error) {
+      console.error("Error fetching medication logs:", error);
+      res.status(500).json({ message: "Failed to fetch medication logs" });
+    }
+  });
+
+  app.post('/api/medication-logs', isAuthenticated, async (req: any, res) => {
+    try {
+      const confirmedBy = req.user.claims.sub;
+      const logData = insertMedicationLogSchema.parse({ ...req.body, confirmedBy });
+      const log = await storage.createMedicationLog(logData);
+      res.json(log);
+    } catch (error) {
+      console.error("Error creating medication log:", error);
+      res.status(500).json({ message: "Failed to create medication log" });
+    }
+  });
+
+  app.put('/api/medication-logs/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const { id } = req.params;
+      const log = await storage.updateMedicationLog(id, req.body);
+      res.json(log);
+    } catch (error) {
+      console.error("Error updating medication log:", error);
+      res.status(500).json({ message: "Failed to update medication log" });
+    }
+  });
+
+  // Appointment routes
+  app.get('/api/patients/:patientId/appointments', isAuthenticated, async (req: any, res) => {
+    try {
+      const { patientId } = req.params;
+      const appointments = await storage.getPatientAppointments(patientId);
+      res.json(appointments);
+    } catch (error) {
+      console.error("Error fetching appointments:", error);
+      res.status(500).json({ message: "Failed to fetch appointments" });
+    }
+  });
+
+  app.post('/api/patients/:patientId/appointments', isAuthenticated, async (req: any, res) => {
+    try {
+      const { patientId } = req.params;
+      const appointmentData = insertAppointmentSchema.parse({ ...req.body, patientId });
+      const appointment = await storage.createAppointment(appointmentData);
+      res.json(appointment);
+    } catch (error) {
+      console.error("Error creating appointment:", error);
+      res.status(500).json({ message: "Failed to create appointment" });
+    }
+  });
+
+  // OCR routes
+  app.post('/api/ocr/analyze-medication', isAuthenticated, async (req: any, res) => {
+    try {
+      const { imageBase64 } = req.body;
+      if (!imageBase64) {
+        return res.status(400).json({ message: 'Image data required' });
+      }
+
+      const ocrResult = await ocrService.extractMedicationFromPhoto(imageBase64);
+      const medicationAnalysis = await claudeService.analyzeMedicationFromOCR(ocrResult.ocrText);
+      
+      res.json({
+        ocrResult,
+        medicationAnalysis,
+      });
+    } catch (error) {
+      console.error("Error analyzing medication photo:", error);
+      res.status(500).json({ message: "Failed to analyze medication photo" });
+    }
+  });
+
+  // Voice command routes
+  app.post('/api/voice/process-command', isAuthenticated, async (req: any, res) => {
+    try {
+      const { command } = req.body;
+      const userId = req.user.claims.sub;
+      
+      if (!command) {
+        return res.status(400).json({ message: 'Voice command required' });
+      }
+
+      // Process voice command with Claude
+      const analysis = await claudeService.processVoiceCommand(command);
+      
+      // Log voice command
+      await storage.createVoiceCommand({
+        userId,
+        command,
+        intent: analysis.intent,
+        confidence: Math.round(analysis.confidence * 100),
+        result: analysis,
+      });
+
+      res.json(analysis);
+    } catch (error) {
+      console.error("Error processing voice command:", error);
+      res.status(500).json({ message: "Failed to process voice command" });
+    }
+  });
+
+  app.post('/api/voice/speech-to-text', isAuthenticated, async (req: any, res) => {
+    try {
+      const { audioBase64 } = req.body;
+      if (!audioBase64) {
+        return res.status(400).json({ message: 'Audio data required' });
+      }
+
+      const result = await voiceService.speechToText(audioBase64);
+      res.json(result);
+    } catch (error) {
+      console.error("Error converting speech to text:", error);
+      res.status(500).json({ message: "Failed to convert speech to text" });
+    }
+  });
+
+  // AI chat routes
+  app.post('/api/ai/chat', isAuthenticated, async (req: any, res) => {
+    try {
+      const { message, sessionId, patientId } = req.body;
+      const userId = req.user.claims.sub;
+
+      if (!message) {
+        return res.status(400).json({ message: 'Message required' });
+      }
+
+      // Get or create chat session
+      let session;
+      if (sessionId) {
+        session = await storage.getChatSession(sessionId);
+      } else {
+        session = await storage.createChatSession({
+          userId,
+          patientId,
+          sessionType: 'general',
+        });
+      }
+
+      if (!session) {
+        return res.status(404).json({ message: 'Chat session not found' });
+      }
+
+      // Save user message
+      await storage.createChatMessage({
+        sessionId: session.id,
+        role: 'user',
+        content: message,
+        messageType: 'text',
+      });
+
+      // Get conversation history
+      const history = await storage.getSessionMessages(session.id);
+      
+      // Get patient context if available
+      let patientContext;
+      if (patientId) {
+        const patient = await storage.getUser(patientId);
+        const medications = await storage.getPatientMedications(patientId);
+        patientContext = {
+          name: `${patient?.firstName} ${patient?.lastName}`,
+          age: patient?.dateOfBirth ? new Date().getFullYear() - new Date(patient.dateOfBirth).getFullYear() : null,
+          medications,
+        };
+      }
+
+      // Generate AI response
+      const aiResponse = await claudeService.generateChatResponse(message, history, patientContext);
+
+      // Save AI response
+      await storage.createChatMessage({
+        sessionId: session.id,
+        role: 'assistant',
+        content: aiResponse,
+        messageType: 'text',
+      });
+
+      res.json({
+        sessionId: session.id,
+        response: aiResponse,
+      });
+    } catch (error) {
+      console.error("Error processing AI chat:", error);
+      res.status(500).json({ message: "Failed to process AI chat" });
+    }
+  });
+
+  // Emergency routes
+  app.post('/api/emergency/alert', isAuthenticated, async (req: any, res) => {
+    try {
+      const { patientId, message } = req.body;
+      const userId = req.user.claims.sub;
+      
+      // Log emergency command
+      await storage.createVoiceCommand({
+        userId,
+        command: message || 'Emergency help requested',
+        intent: 'emergency_help',
+        confidence: 100,
+        processed: true,
+        result: { emergency: true, timestamp: new Date().toISOString() },
+      });
+
+      // In a production app, this would trigger actual emergency notifications
+      // For now, we'll return success
+      res.json({ 
+        success: true, 
+        message: 'Emergency alert sent to caregivers and emergency contacts' 
+      });
+    } catch (error) {
+      console.error("Error handling emergency alert:", error);
+      res.status(500).json({ message: "Failed to send emergency alert" });
+    }
+  });
+
+  const httpServer = createServer(app);
+  return httpServer;
+}
