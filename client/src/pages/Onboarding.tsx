@@ -45,7 +45,10 @@ export default function Onboarding() {
         description: "Your account has been set up successfully.",
       });
       queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
-      setLocation('/');
+      // Small delay to let user see the success message before redirecting
+      setTimeout(() => {
+        setLocation('/');
+      }, 1500);
     },
     onError: (error) => {
       toast({
