@@ -81,7 +81,9 @@ OCR Text: ${ocrText}
   async processVoiceCommand(command: string): Promise<VoiceCommandAnalysis> {
     const prompt = `
 Analyze this voice command for a senior medication management app and extract the intent and entities.
-Return only a JSON object with this structure:
+Return ONLY a valid JSON object without any markdown formatting or code blocks. Do not include \`\`\`json or \`\`\` in your response.
+
+Expected JSON structure:
 {
   "intent": "take_medication|schedule_appointment|check_refills|emergency_help|add_medication|unknown",
   "entities": {
@@ -110,7 +112,16 @@ Voice command: "${command}"
       if (content.type !== 'text') {
         throw new Error('Expected text response from Claude');
       }
-      const analysis = JSON.parse(content.text);
+      
+      // Clean up the response to extract JSON from markdown code blocks
+      let responseText = content.text.trim();
+      if (responseText.startsWith('```json')) {
+        responseText = responseText.replace(/^```json\s*/, '').replace(/\s*```$/, '');
+      } else if (responseText.startsWith('```')) {
+        responseText = responseText.replace(/^```\s*/, '').replace(/\s*```$/, '');
+      }
+      
+      const analysis = JSON.parse(responseText);
       return {
         confidence: 0,
         requiresConfirmation: true,
