@@ -253,6 +253,21 @@ export const userTourProgress = pgTable("user_tour_progress", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// TTS audio cache for tour narration
+export const ttsAudioCache = pgTable("tts_audio_cache", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  textHash: varchar("text_hash").notNull().unique(), // MD5 hash of the text content
+  text: text("text").notNull(),
+  voice: varchar("voice").notNull().default('alloy'), // OpenAI voice name
+  speed: decimal("speed").notNull().default('1.0'),
+  audioData: text("audio_data").notNull(), // Base64 encoded binary audio data
+  mimeType: varchar("mime_type").notNull().default('audio/mpeg'),
+  duration: integer("duration"), // Duration in milliseconds
+  fileSize: integer("file_size"), // Size in bytes
+  createdAt: timestamp("created_at").defaultNow(),
+  lastUsedAt: timestamp("last_used_at").defaultNow(),
+});
+
 // Relations
 export const usersRelations = relations(users, ({ one, many }) => ({
   caregiverRelationships: many(careRelationships, { relationName: 'caregiver' }),
@@ -411,6 +426,7 @@ export const insertBillingHistorySchema = createInsertSchema(billingHistory).omi
 export const insertTourSchema = createInsertSchema(tours).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertTourStepSchema = createInsertSchema(tourSteps).omit({ id: true, createdAt: true });
 export const insertUserTourProgressSchema = createInsertSchema(userTourProgress).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertTtsAudioCacheSchema = createInsertSchema(ttsAudioCache).omit({ id: true, createdAt: true, lastUsedAt: true });
 
 // Types
 export type User = typeof users.$inferSelect;
@@ -444,3 +460,5 @@ export type TourStep = typeof tourSteps.$inferSelect;
 export type InsertTourStep = z.infer<typeof insertTourStepSchema>;
 export type UserTourProgress = typeof userTourProgress.$inferSelect;
 export type InsertUserTourProgress = z.infer<typeof insertUserTourProgressSchema>;
+export type TtsAudioCache = typeof ttsAudioCache.$inferSelect;
+export type InsertTtsAudioCache = z.infer<typeof insertTtsAudioCacheSchema>;

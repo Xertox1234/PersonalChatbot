@@ -6,6 +6,7 @@ import { claudeService } from "./services/claude";
 import { ocrService } from "./services/ocr";
 import { voiceService } from "./services/voice";
 import { tourService } from "./services/tour";
+import { ttsService } from "./services/tts";
 import { insertMedicationSchema, insertAppointmentSchema, insertMedicationLogSchema } from "@shared/schema";
 import { z } from "zod";
 
@@ -432,6 +433,58 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching tour progress summary:", error);
       res.status(500).json({ message: "Failed to fetch tour progress summary" });
+    }
+  });
+
+  // Text-to-Speech routes
+  app.post('/api/tts/generate', isAuthenticated, async (req: any, res) => {
+    try {
+      const { text, voice, speed } = req.body;
+      
+      if (!text || typeof text !== 'string') {
+        return res.status(400).json({ message: 'Text is required and must be a string' });
+      }
+      
+      const audioBuffer = await ttsService.generateSpeech(text, {
+        voice: voice || 'alloy',
+        speed: speed || 1.0,
+        format: 'mp3'
+      });
+      
+      res.set({
+        'Content-Type': 'audio/mpeg',
+        'Content-Length': audioBuffer.length.toString(),
+        'Cache-Control': 'public, max-age=86400' // Cache for 24 hours
+      });
+      
+      res.send(audioBuffer);
+    } catch (error) {
+      console.error('Error generating TTS audio:', error);
+      res.status(500).json({ message: 'Failed to generate speech audio' });
+    }
+  });
+  
+  // Tour-specific TTS endpoint with optimized settings for seniors
+  app.post('/api/tts/tour', isAuthenticated, async (req: any, res) => {
+    try {
+      const { text } = req.body;
+      
+      if (!text || typeof text !== 'string') {
+        return res.status(400).json({ message: 'Text is required and must be a string' });
+      }
+      
+      const audioBuffer = await ttsService.generateTourSpeech(text);
+      
+      res.set({
+        'Content-Type': 'audio/mpeg',
+        'Content-Length': audioBuffer.length.toString(),
+        'Cache-Control': 'public, max-age=86400' // Cache for 24 hours
+      });
+      
+      res.send(audioBuffer);
+    } catch (error) {
+      console.error('Error generating tour TTS audio:', error);
+      res.status(500).json({ message: 'Failed to generate tour speech audio' });
     }
   });
 

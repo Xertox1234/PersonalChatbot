@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useTour, type TourNavigationCommand } from '@/hooks/useTours';
 import { useToast } from '@/hooks/use-toast';
+import { useTTSWithFallback } from '@/hooks/useTTS';
 import { VoiceInterface } from './VoiceInterface';
 import { 
   Play, 
@@ -41,15 +42,7 @@ export function TourManager({ tourId, isOpen, onClose, autoStart = false }: Tour
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isSpeechEnabled, setIsSpeechEnabled] = useState(true);
-  const [speechSynthesis, setSpeechSynthesis] = useState<SpeechSynthesis | null>(null);
-  const currentUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-
-  // Initialize speech synthesis
-  useEffect(() => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      setSpeechSynthesis(window.speechSynthesis);
-    }
-  }, []);
+  const { speakTourText, isGenerating } = useTTSWithFallback();
 
   // Auto-start tour if requested
   useEffect(() => {
@@ -60,50 +53,41 @@ export function TourManager({ tourId, isOpen, onClose, autoStart = false }: Tour
 
   // Speak current step when it changes
   useEffect(() => {
-    if (currentStep && isPlaying && isSpeechEnabled && speechSynthesis) {
-      speakText(currentStep.step.spokenText);
+    if (currentStep && isPlaying && isSpeechEnabled) {
+      speakCurrentStep();
     }
-  }, [currentStep, isPlaying, isSpeechEnabled, speechSynthesis]);
+  }, [currentStep, isPlaying, isSpeechEnabled]);
 
-  const speakText = (text: string) => {
-    if (!speechSynthesis || !isSpeechEnabled) return;
+  const speakCurrentStep = async () => {
+    if (!currentStep || !isSpeechEnabled) return;
 
-    // Cancel any current speech
-    speechSynthesis.cancel();
-
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 0.9; // Slightly slower for seniors
-    utterance.volume = 0.8;
-    utterance.pitch = 1.0;
-
-    // Find a clear, natural voice
-    const voices = speechSynthesis.getVoices();
-    const preferredVoice = voices.find(voice => 
-      voice.lang.startsWith('en') && 
-      (voice.name.includes('Female') || voice.name.includes('Natural'))
-    ) || voices.find(voice => voice.lang.startsWith('en'));
-
-    if (preferredVoice) {
-      utterance.voice = preferredVoice;
+    try {
+      await speakTourText(currentStep.step.spokenText);
+    } catch (error) {
+      console.error('Failed to speak step text:', error);
+      toast({
+        title: 'Speech Error',
+        description: 'Unable to play audio for this step.',
+        variant: 'destructive'
+      });
     }
+  };
 
-    utterance.onend = () => {
-      currentUtteranceRef.current = null;
-    };
+  const speakText = async (text: string) => {
+    if (!isSpeechEnabled) return;
 
-    utterance.onerror = (event) => {
-      console.error('Speech synthesis error:', event);
-      currentUtteranceRef.current = null;
-    };
-
-    currentUtteranceRef.current = utterance;
-    speechSynthesis.speak(utterance);
+    try {
+      await speakTourText(text);
+    } catch (error) {
+      console.error('Failed to speak text:', error);
+    }
   };
 
   const stopSpeech = () => {
-    if (speechSynthesis) {
-      speechSynthesis.cancel();
-      currentUtteranceRef.current = null;
+    // Stop OpenAI TTS (handled by the TTS hook)
+    // For browser fallback, stop speech synthesis
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
     }
   };
 

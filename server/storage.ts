@@ -44,9 +44,13 @@ import {
   type InsertTourStep,
   type UserTourProgress,
   type InsertUserTourProgress,
+  ttsAudioCache,
+  type TtsAudioCache,
+  type InsertTtsAudioCache,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, asc, gte, lte } from "drizzle-orm";
+import { createHash } from "crypto";
 
 export interface IStorage {
   // User operations (required for Replit Auth)
@@ -111,6 +115,11 @@ export interface IStorage {
   createTourProgress(progress: InsertUserTourProgress): Promise<UserTourProgress>;
   updateTourProgress(id: string, progress: Partial<InsertUserTourProgress>): Promise<UserTourProgress>;
   completeTourStep(userId: string, tourId: string, stepNumber: number): Promise<UserTourProgress>;
+  
+  // TTS audio cache operations
+  getTtsAudio(textHash: string): Promise<TtsAudioCache | undefined>;
+  cacheTtsAudio(cache: InsertTtsAudioCache): Promise<TtsAudioCache>;
+  updateTtsAudioLastUsed(textHash: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -592,6 +601,32 @@ export class DatabaseStorage implements IStorage {
       
       return result;
     }
+  }
+
+  // TTS audio cache operations
+  async getTtsAudio(textHash: string): Promise<TtsAudioCache | undefined> {
+    const [result] = await db
+      .select()
+      .from(ttsAudioCache)
+      .where(eq(ttsAudioCache.textHash, textHash));
+    
+    return result;
+  }
+
+  async cacheTtsAudio(cache: InsertTtsAudioCache): Promise<TtsAudioCache> {
+    const [result] = await db
+      .insert(ttsAudioCache)
+      .values(cache)
+      .returning();
+    
+    return result;
+  }
+
+  async updateTtsAudioLastUsed(textHash: string): Promise<void> {
+    await db
+      .update(ttsAudioCache)
+      .set({ lastUsedAt: new Date() })
+      .where(eq(ttsAudioCache.textHash, textHash));
   }
 }
 
