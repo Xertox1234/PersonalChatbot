@@ -94,7 +94,20 @@ export function MedicationCameraModal({
       
       if (videoRef.current) {
         addDiagnostic('Setting video srcObject...');
-        videoRef.current.srcObject = mediaStream;
+        const video = videoRef.current;
+        
+        // Ensure video is properly configured
+        video.muted = true;
+        video.autoplay = true;
+        video.playsInline = true;
+        
+        video.srcObject = mediaStream;
+        addDiagnostic('Video srcObject set, checking if stream is active...');
+        
+        // Check stream status
+        const videoTrack = mediaStream.getVideoTracks()[0];
+        if (videoTrack) {
+          addDiagnostic(`Video track: enabled=${videoTrack.enabled}, readyState=${videoTrack.readyState}, muted=${videoTrack.muted}`);\n        }
         
         // Add multiple event listeners to catch when video is ready
         const handleVideoReady = () => {
@@ -120,12 +133,18 @@ export function MedicationCameraModal({
           if (videoRef.current) {
             const width = videoRef.current.videoWidth;
             const height = videoRef.current.videoHeight;
-            console.log('Video dimensions check:', width, 'x', height, 'readyState:', videoRef.current.readyState);
+            const readyState = videoRef.current.readyState;
+            const paused = videoRef.current.paused;
             
             if (width > 0 && height > 0) {
-              console.log('Camera ready via interval check:', width, 'x', height);
+              addDiagnostic(`Camera ready via interval check: ${width}x${height}`);
               setIsVideoReady(true);
               clearInterval(checkInterval);
+            } else {
+              // Periodic diagnostic update
+              if (Date.now() % 2000 < 200) { // Every ~2 seconds
+                addDiagnostic(`Checking: ${width}x${height}, readyState=${readyState}, paused=${paused}`);
+              }
             }
           }
         }, 200); // Check more frequently
@@ -145,14 +164,27 @@ export function MedicationCameraModal({
           addDiagnostic(`Video element error: ${e}`);
         });
         
-        // Ensure video starts playing
-        videoRef.current.play()
-          .then(() => {
-            addDiagnostic('Video play() succeeded');
-          })
-          .catch(playError => {
-            addDiagnostic(`Video play() failed: ${playError.name} - ${playError.message}`);
-          });
+        // Wait a moment for srcObject to be set, then start playing
+        setTimeout(async () => {
+          if (videoRef.current) {
+            addDiagnostic('Attempting to play video...');
+            try {
+              await videoRef.current.play();
+              addDiagnostic('Video play() succeeded');
+            } catch (playError) {
+              addDiagnostic(`Video play() failed: ${playError.name} - ${playError.message}`);
+              
+              // Try alternative approach - load then play
+              try {
+                videoRef.current.load();
+                await videoRef.current.play();
+                addDiagnostic('Video play() succeeded after load()');
+              } catch (secondError) {
+                addDiagnostic(`Second play attempt failed: ${secondError.name} - ${secondError.message}`);
+              }
+            }
+          }
+        }, 100);
       }
       // Check video element status after a brief delay
       setTimeout(() => {
