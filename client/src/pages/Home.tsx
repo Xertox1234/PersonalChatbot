@@ -13,6 +13,7 @@ import { VoiceInterface } from '@/components/VoiceInterface';
 import { MedicationCard } from '@/components/MedicationCard';
 import { VoiceConfirmationModal } from '@/components/VoiceConfirmationModal';
 import { MedicationCameraModal } from '@/components/MedicationCameraModal';
+import { ScheduleAppointmentModal } from '@/components/ScheduleAppointmentModal';
 import { AIAssistant } from '@/components/AIAssistant';
 import { 
   Heart, 
@@ -40,6 +41,7 @@ export default function Home() {
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [showVoiceModal, setShowVoiceModal] = useState(false);
   const [showCameraModal, setShowCameraModal] = useState(false);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [voiceCommand, setVoiceCommand] = useState<string>('');
 
   const { 
@@ -409,12 +411,7 @@ export default function Home() {
                       <h3 className="text-lg font-semibold text-foreground mb-2">Schedule Appointment</h3>
                       <p className="text-base text-muted-foreground mb-4">Book with your healthcare provider</p>
                       <Button
-                        onClick={() => {
-                          toast({
-                            title: "Schedule Appointment",
-                            description: "Appointment scheduling feature coming soon.",
-                          });
-                        }}
+                        onClick={() => setShowScheduleModal(true)}
                         className="w-full touch-target bg-primary hover:bg-primary/90 text-primary-foreground py-3 text-base font-medium"
                         data-testid="button-schedule-appointment"
                       >
@@ -729,6 +726,13 @@ export default function Home() {
         isOpen={showCameraModal}
         onClose={() => setShowCameraModal(false)}
         onMedicationDetected={handleMedicationDetected}
+        patientId={selectedPatientId}
+      />
+
+      {/* Schedule Appointment Modal */}
+      <ScheduleAppointmentModal
+        isOpen={showScheduleModal}
+        onClose={() => setShowScheduleModal(false)}
         patientId={selectedPatientId}
       />
     </div>
