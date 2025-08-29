@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
+import { useSubscription } from '@/hooks/useSubscription';
 import { usePatients, usePatientMedications, usePatientAppointments } from '@/hooks/usePatients';
 import { useToast } from '@/hooks/use-toast';
 import { isUnauthorizedError } from '@/lib/authUtils';
@@ -33,6 +34,7 @@ import { cn } from '@/lib/utils';
 
 export default function Home() {
   const { user, isLoading, isAuthenticated } = useAuth();
+  const { subscription, isProfessional } = useSubscription();
   const { toast } = useToast();
   const { patients, isLoading: isPatientsLoading } = usePatients();
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
@@ -53,12 +55,12 @@ export default function Home() {
     isLoading: isAppointmentsLoading 
   } = usePatientAppointments(selectedPatientId);
 
-  // Auto-select first patient if none selected
+  // Auto-select first patient if none selected (professional mode only)
   useEffect(() => {
-    if (patients.length > 0 && !selectedPatientId) {
+    if (isProfessional && patients.length > 0 && !selectedPatientId) {
       setSelectedPatientId(patients[0].patient.id);
     }
-  }, [patients, selectedPatientId]);
+  }, [isProfessional, patients, selectedPatientId]);
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -239,10 +241,13 @@ export default function Home() {
       </header>
 
       <div className="flex min-h-screen bg-background">
-        <PatientSidebar
-          selectedPatientId={selectedPatientId}
-          onPatientSelect={setSelectedPatientId}
-        />
+        {/* Only show PatientSidebar in Professional mode */}
+        {isProfessional && (
+          <PatientSidebar
+            selectedPatientId={selectedPatientId}
+            onPatientSelect={setSelectedPatientId}
+          />
+        )}
 
         <main className="flex-1 overflow-y-auto">
           {/* Voice Interface Banner */}
@@ -265,7 +270,10 @@ export default function Home() {
           </div>
 
           <div className="max-w-4xl mx-auto p-6">
-            {selectedPatient ? (
+            {/* Show different content based on subscription type */}
+            {isProfessional ? (
+              // Professional Mode - Show patient-based interface
+              selectedPatient ? (
               <>
                 {/* Patient Header */}
                 <Card className="mb-6">
@@ -562,12 +570,117 @@ export default function Home() {
                   </CardContent>
                 </Card>
               </>
+              ) : (
+                <div className="text-center py-16">
+                  <User className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
+                  <h2 className="text-2xl font-semibold text-foreground mb-2">No Patient Selected</h2>
+                  <p className="text-lg text-muted-foreground">Please select a patient from the sidebar to view their medications and appointments</p>
+                </div>
+              )
             ) : (
-              <div className="text-center py-16">
-                <User className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
-                <h2 className="text-2xl font-semibold text-foreground mb-2">No Patient Selected</h2>
-                <p className="text-lg text-muted-foreground">Please select a patient from the sidebar to view their medications and appointments</p>
-              </div>
+              // Personal Mode - Show user's own medications and appointments
+              <>
+                {/* Personal Medication Management Header */}
+                <Card className="mb-6">
+                  <CardContent className="p-6">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center space-x-4">
+                        <Avatar className="w-20 h-20">
+                          <AvatarImage src={(user as any)?.profileImageUrl || undefined} alt={`${(user as any)?.firstName} ${(user as any)?.lastName}`} />
+                          <AvatarFallback className="text-lg font-semibold">
+                            {(user as any)?.firstName?.[0]}{(user as any)?.lastName?.[0]}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <h2 className="text-2xl font-semibold text-foreground">
+                            My Medication Management
+                          </h2>
+                          <p className="text-lg text-muted-foreground">
+                            Personal medication tracking and reminders
+                          </p>
+                          <div className="flex items-center space-x-2 mt-2">
+                            <div className="w-3 h-3 bg-accent rounded-full"></div>
+                            <span className="text-base text-accent font-medium">
+                              Personal Mode Active
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <Button
+                        onClick={handleEmergencyContact}
+                        className="touch-target bg-destructive hover:bg-destructive/90 text-destructive-foreground px-6 py-3 text-base font-medium"
+                        data-testid="button-emergency-contact"
+                      >
+                        <Phone className="h-4 w-4 mr-2" />
+                        Emergency Contact
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Personal Quick Actions Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6">
+                  <Card className="hover:shadow-md transition-shadow">
+                    <CardContent className="p-6">
+                      <div className="w-12 h-12 bg-secondary/10 rounded-lg flex items-center justify-center mb-4">
+                        <Camera className="h-6 w-6 text-secondary" />
+                      </div>
+                      <h3 className="text-lg font-semibold text-foreground mb-2">Add New Medication</h3>
+                      <p className="text-base text-muted-foreground mb-4">Photo recognition automatically adds details</p>
+                      <Button
+                        onClick={() => setShowCameraModal(true)}
+                        className="w-full touch-target bg-secondary hover:bg-secondary/90 text-secondary-foreground py-3 text-base font-medium"
+                        data-testid="button-add-personal-medication"
+                      >
+                        Take Photo
+                      </Button>
+                    </CardContent>
+                  </Card>
+                  
+                  <Card className="hover:shadow-md transition-shadow">
+                    <CardContent className="p-6">
+                      <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center mb-4">
+                        <CalendarPlus className="h-6 w-6 text-primary" />
+                      </div>
+                      <h3 className="text-lg font-semibold text-foreground mb-2">Schedule Doctor Visit</h3>
+                      <p className="text-base text-muted-foreground mb-4">Book with your healthcare provider</p>
+                      <Button
+                        onClick={() => {
+                          toast({
+                            title: "Schedule Appointment",
+                            description: "Appointment scheduling feature coming soon.",
+                          });
+                        }}
+                        className="w-full touch-target bg-primary hover:bg-primary/90 text-primary-foreground py-3 text-base font-medium"
+                        data-testid="button-schedule-personal-appointment"
+                      >
+                        Schedule Now
+                      </Button>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="hover:shadow-md transition-shadow">
+                    <CardContent className="p-6">
+                      <div className="w-12 h-12 bg-accent/10 rounded-lg flex items-center justify-center mb-4">
+                        <Mic className="h-6 w-6 text-accent" />
+                      </div>
+                      <h3 className="text-lg font-semibold text-foreground mb-2">Voice Commands</h3>
+                      <p className="text-base text-muted-foreground mb-4">Control everything with your voice</p>
+                      <VoiceInterface
+                        onCommand={handleVoiceCommand}
+                        className="justify-start"
+                      />
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* AI Assistant for Personal Mode */}
+                <AIAssistant patientId={(user as any)?.id} className="mb-6" />
+
+                <div className="text-center py-8">
+                  <p className="text-lg text-muted-foreground">Start by adding your first medication using the camera above</p>
+                </div>
+              </>
             )}
           </div>
         </main>
