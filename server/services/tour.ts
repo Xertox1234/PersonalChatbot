@@ -194,6 +194,7 @@ export class TourService {
   // Parse voice commands for tour navigation
   parseVoiceCommand(transcript: string): TourNavigationCommand | null {
     const lowerTranscript = transcript.toLowerCase().trim();
+    console.log(`[TOUR DEBUG] Parsing voice command: "${transcript}" -> "${lowerTranscript}"`);
     
     // Common navigation phrases
     const navigationPatterns = {
@@ -219,14 +220,18 @@ export class TourService {
     };
 
     for (const [action, patterns] of Object.entries(navigationPatterns)) {
-      if (patterns.some(pattern => lowerTranscript.includes(pattern))) {
-        return {
-          action: action as TourNavigationCommand['action'],
-          currentStepNumber: 0, // This will be updated by the caller
-        };
+      for (const pattern of patterns) {
+        if (lowerTranscript.includes(pattern)) {
+          console.log(`[TOUR DEBUG] Matched pattern "${pattern}" for action "${action}"`);
+          return {
+            action: action as TourNavigationCommand['action'],
+            currentStepNumber: 0, // This will be updated by the caller
+          };
+        }
       }
     }
 
+    console.log(`[TOUR DEBUG] No pattern matched for transcript: "${lowerTranscript}"`);
     return null;
   }
 

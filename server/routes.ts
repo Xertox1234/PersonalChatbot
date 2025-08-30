@@ -390,16 +390,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { transcript } = req.body;
       const userId = req.user.claims.sub;
       
+      console.log(`[VOICE CMD DEBUG] Received voice command for tour ${tourId}: "${transcript}"`);
+      
       if (!transcript) {
         return res.status(400).json({ message: 'Voice transcript required' });
       }
 
       const command = tourService.parseVoiceCommand(transcript);
+      console.log(`[VOICE CMD DEBUG] Parsed command:`, command);
+      
       if (!command) {
+        console.log(`[VOICE CMD DEBUG] Command not recognized: "${transcript}"`);
         return res.status(400).json({ message: 'Voice command not recognized' });
       }
 
+      console.log(`[VOICE CMD DEBUG] Executing navigation with command:`, command);
       const result = await tourService.navigateTour(userId, tourId, command);
+      console.log(`[VOICE CMD DEBUG] Navigation result:`, result);
+      
       res.json(result);
     } catch (error) {
       console.error("Error processing tour voice command:", error);
