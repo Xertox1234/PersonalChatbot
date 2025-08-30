@@ -72,13 +72,9 @@ export class TourService {
     const currentStep = tour.steps.find(step => step.stepNumber === currentStepNumber);
     if (!currentStep) return null;
 
-    // Generate spoken audio if text-to-speech is available
+    // Note: Spoken audio is now handled by the frontend using OpenAI TTS
+    // The backend no longer generates TTS audio directly
     let spokenAudio: string | undefined;
-    try {
-      spokenAudio = await voiceService.textToSpeech(currentStep.spokenText);
-    } catch (error) {
-      console.warn('Text-to-speech not available:', error);
-    }
 
     return {
       step: currentStep,
