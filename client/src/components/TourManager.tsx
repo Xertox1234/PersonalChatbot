@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useTour, type TourNavigationCommand } from '@/hooks/useTours';
 import { useToast } from '@/hooks/use-toast';
 import { useTTSWithFallback } from '@/hooks/useTTS';
+import { FloatingVoiceIndicator, DetailedVoiceFeedback } from '@/components/VoiceFeedback';
 import { VoiceInterface } from './VoiceInterface';
 import { 
   Play, 
@@ -34,10 +35,13 @@ export function TourManager({ tourId, isOpen, onClose, autoStart = false }: Tour
     isStarting,
     isNavigating,
     isProcessingVoice,
+    voiceFeedback,
     startTour,
     navigate,
     processVoiceCommand,
     completeStep,
+    startListening,
+    stopListening,
   } = useTour(tourId);
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -122,6 +126,15 @@ export function TourManager({ tourId, isOpen, onClose, autoStart = false }: Tour
     if (!isPlaying) return;
 
     processVoiceCommand(command);
+  };
+
+  // Handle voice interface lifecycle
+  const handleVoiceStart = () => {
+    startListening();
+  };
+
+  const handleVoiceStop = () => {
+    stopListening();
   };
 
   const toggleSpeech = () => {
@@ -314,11 +327,23 @@ export function TourManager({ tourId, isOpen, onClose, autoStart = false }: Tour
               <p className="text-sm text-muted-foreground mb-3">
                 Say "next", "previous", "repeat", or "exit" to control the tour.
               </p>
-              <VoiceInterface 
+              <DetailedVoiceFeedback 
+                feedback={voiceFeedback}
                 onCommand={handleVoiceCommand}
+                onStart={handleVoiceStart}
+                onStop={handleVoiceStop}
                 className="justify-center"
               />
             </div>
+          )}
+          
+          {/* Floating voice indicator for quick access */}
+          {isPlaying && (
+            <FloatingVoiceIndicator 
+              feedback={voiceFeedback}
+              onStart={handleVoiceStart}
+              onStop={handleVoiceStop}
+            />
           )}
 
           {/* Exit Button */}
